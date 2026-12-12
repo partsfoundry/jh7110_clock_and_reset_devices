@@ -54,6 +54,10 @@ pub enum WindowName {
 pub const USED_WINDOW_BYTES: u64 = 0x1000;
 
 /// The byte past a domain's last clock or reset word.
+#[allow(
+    dead_code,
+    reason = "used by the compile-time checks below, which Rust 1.88 does not count as a use"
+)]
 const fn domain_end<D>(domain: &Domain<D>) -> u64 {
     let clocks = 4 * domain.clock_count() as u64;
     let reset_words = 4 * domain.reset_count().div_ceil(32) as u64;
@@ -67,13 +71,19 @@ const fn domain_end<D>(domain: &Domain<D>) -> u64 {
     if clocks > resets { clocks } else { resets }
 }
 
-const _: () = assert!(domain_end(&SYSTEM_TOP_GROUP) <= USED_WINDOW_BYTES);
-const _: () = assert!(domain_end(&SYSTEM) <= USED_WINDOW_BYTES);
-const _: () = assert!(domain_end(&ALWAYS_ON) <= USED_WINDOW_BYTES);
+// A block body, so the assertions are statements: Kani's own `assert!` ends in a semicolon, which
+// rustc phases out in expression position.
+const _: () = {
+    assert!(domain_end(&SYSTEM_TOP_GROUP) <= USED_WINDOW_BYTES);
+    assert!(domain_end(&SYSTEM) <= USED_WINDOW_BYTES);
+    assert!(domain_end(&ALWAYS_ON) <= USED_WINDOW_BYTES);
+};
 
 /// The SYS syscon's PLL2 words, as `InterIntegratedCircuitClockWords` names them.
 const PHASE_LOCKED_LOOP_2_WORDS: [u64; 3] = [0x2c, 0x30, 0x34];
-const _: () = assert!(PHASE_LOCKED_LOOP_2_WORDS[2] + 4 <= USED_WINDOW_BYTES);
+const _: () = {
+    assert!(PHASE_LOCKED_LOOP_2_WORDS[2] + 4 <= USED_WINDOW_BYTES);
+};
 
 /// **The windows a server holds**, one word at a time. A host test implements it over arrays; the
 /// server over its mapped pages.
