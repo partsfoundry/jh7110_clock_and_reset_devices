@@ -73,7 +73,8 @@ already present. To install it, once and with network access, run
 `cargo install --locked kani-verifier --version 0.68.0`, then `cargo kani setup`, which downloads a
 model checker. CI uses version 0.68.0.
 
-Then run `cargo kani` from the crate's directory. Until the harnesses of #2 land, it finishes in
+Then run `cargo kani` from the crate's directory. Until the harnesses of
+[#2](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/2) land, it finishes in
 about a second, prints `No proof harnesses (functions with #[kani::proof]) were found to verify.`
 and exits 0. There is no harness to run alone and no falsification patch to apply yet. Once there
 are, `cargo kani --harness <path> --exact` runs one.
