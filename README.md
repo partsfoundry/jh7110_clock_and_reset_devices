@@ -62,7 +62,7 @@ rustup target add aarch64-unknown-none-softfloat riscv64imac-unknown-none-elf x8
 cargo build --target x86_64-unknown-none   # also aarch64-unknown-none-softfloat, riscv64imac-unknown-none-elf
 ```
 
-No feature is needed: the crate has none. `cargo test` runs the unit tests and the doctest above,
+The crate has no feature, so you need none. `cargo test` runs the unit tests and the doctest above,
 in well under a second. Run `rustup target add` once, before the first bare-metal build; CI builds
 the crate for those three targets.
 
@@ -79,13 +79,13 @@ about a second, prints `No proof harnesses (functions with #[kani::proof]) were 
 and exits 0. There is no harness to run alone and no falsification patch to apply yet. Once there
 are, `cargo kani --harness <path> --exact` runs one.
 
-A run prints warnings that look alarming. All of them are expected today:
+A run prints warnings that look alarming. Expect all of them today:
 
 - `warning: use of an unstable feature`, about `#![feature(register_tool)]`, which Kani sets.
 - `warning: trailing semicolon in macro used in expression position`, once for each compile-time
   window check in `src/lib.rs`, followed by "the following packages contain code that will be
-  rejected by a future version of Rust". Kani's own `assert!` causes it; the fix is tracked in
-  [#4](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/4).
+  rejected by a future version of Rust". Kani's own `assert!` causes it; issue
+  [#4](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/4) tracks the fix.
 
 ## BUGS
 
@@ -104,8 +104,8 @@ cargo +1.88 build --target x86_64-unknown-none
 ```
 
 Rust 1.88 prints `warning: function domain_end is never used`, which later compilers do not; the
-function is used, in a compile-time check. It is tracked in
-[#4](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/4).
+function has a use, in a compile-time check. Issue
+[#4](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/4) tracks it.
 
 ## License
 

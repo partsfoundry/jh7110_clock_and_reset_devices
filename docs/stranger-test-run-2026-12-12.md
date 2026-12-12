@@ -6,7 +6,7 @@ records what the stranger did, what it found, and what the README now says as a 
 ## How it was run
 
 - An agent session that had never seen this repository, its history or any other copy of its
-  code. It was told only to reach a build, the tests and the proofs from the README, and to write
+  code. The brief told it only to reach a build, the tests and the proofs from the README, and to write
   down every place the README fails a stranger.
 - Its working directory held a fresh clone of `main` from GitHub at `e9ea187`, in an empty
   directory, on a Linux x86_64 host. Every cargo and Kani command ran under a 16 GiB memory cap.
@@ -41,8 +41,8 @@ records what the stranger did, what it found, and what the README now says as a 
 3. It said nothing about installing Kani. "Running the proofs" now gives the install, version
    0.68.0, and `cargo kani setup`.
 4. It did not say how long the proofs take or how to run one harness, and the `proofs` badge implied
-   there were proofs to run. There are none. "What is proven" now says no property is proven by a
-   model checker yet and points to
+   there were proofs to run. There are none. "What is proven" now says a model checker has proven no
+   property yet and points to
    [#2](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/2); "Running the proofs" says what `cargo kani` prints today and
    how to run one harness once they exist.
 5. It did not say what a passing run prints that looks alarming. Kani prints an unstable-feature
@@ -59,7 +59,7 @@ records what the stranger did, what it found, and what the README now says as a 
 
 ## Questions it would have asked a person
 
-1. Is the `proofs` job meant to pass on a crate with no harness, and is the badge meant to be shown
+1. Is the `proofs` job meant to pass on a crate with no harness, and does the badge belong on the page
    before the first harness lands?
 2. Which targets does the crate promise to build for? The README says `no_std` and names none.
 3. Is the `dead_code` warning at the minimum Rust version a bug, given that the CI's minimum-version
