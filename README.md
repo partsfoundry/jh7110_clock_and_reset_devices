@@ -49,9 +49,9 @@ clocks before resets across domains, idempotence, an address that names no devic
 the device's own. They also cover no store outside the device's own words, and both set-rate
 refusals. Nothing has run on silicon.
 
-No property is proven by a model checker yet. The crate has no Kani harness, so the `proofs` badge
-above reports a job that verifies nothing; the harnesses are tracked in
-[#2](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/2).
+A model checker has proven no property yet. The crate has no Kani harness, so the `proofs` badge
+above reports a job that verifies nothing; issue
+[#2](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/2) tracks the harnesses.
 
 ## Building and testing
 
