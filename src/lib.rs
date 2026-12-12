@@ -23,15 +23,16 @@
 struct ReadmeExample;
 
 use jh7110_clock_and_reset::{
-    ALWAYS_ON, AlwaysOn, CLOCK_ENABLE, ClockId, ClockWord, Domain, ENTROPY_BRING_UP,
-    GMAC0_BRING_UP, Gmac0BringUp, Gmac0Step, InterIntegratedCircuitClockWords,
-    MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, ResetBit, ResetId,
+    ALWAYS_ON, AlwaysOn, BringUpError, CLOCK_ENABLE, ClockId, ClockWord, Domain, ENTROPY_BRING_UP,
+    Error, GMAC0_BRING_UP, Gmac0BringUp, Gmac0Step, InterIntegratedCircuitClockWords,
+    MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, RegisterAccess, ResetId,
     SD_IO_BRING_UP, SYSTEM, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
     SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, SYSTEM_CLOCK_BUS_ROOT,
     SYSTEM_CLOCK_SD_IO_SD_CARD,
     SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
     SYSTEM_TOP_GROUP, Step, System, SystemTopGroup, TransmitParent,
-    advanced_extensible_interface_configuration_0_hertz, is_deasserted, sd_card_divider_for,
+    advanced_extensible_interface_configuration_0_hertz, bring_up, is_deasserted,
+    sd_card_divider_for,
 };
 
 /// **Which window a word lives in**: one of the three clock and reset domains a device draws on,
@@ -103,76 +104,163 @@ pub enum Part {
 }
 
 impl Part {
-    /// The `index`th step of this part, with the window it is stored through.
-    fn step(&self, index: usize) -> Option<(WindowName, Action)> {
+    /// The `index`th step of this part.
+    fn step(&self, index: usize) -> Option<AnyStep> {
         match self {
-            Part::SystemTopGroup(plan) => plan.steps().get(index).map(system_top_group),
-            Part::System(plan) => plan.steps().get(index).map(system),
-            Part::AlwaysOn(plan) => plan.steps().get(index).map(always_on),
+            Part::SystemTopGroup(plan) => plan
+                .steps()
+                .get(index)
+                .copied()
+                .map(AnyStep::SystemTopGroup),
+            Part::System(plan) => plan.steps().get(index).copied().map(AnyStep::System),
+            Part::AlwaysOn(plan) => plan.steps().get(index).copied().map(AnyStep::AlwaysOn),
             Part::FirstEthernetPort(bring_up) => {
                 bring_up.steps().nth(index).map(|step| match step {
-                    Gmac0Step::System(step) => system(&step),
-                    Gmac0Step::AlwaysOn(step) => always_on(&step),
+                    Gmac0Step::System(step) => AnyStep::System(step),
+                    Gmac0Step::AlwaysOn(step) => AnyStep::AlwaysOn(step),
                 })
             }
         }
     }
 }
 
-/// **A step whose domain is spent**: the words it reaches, so steps of different domains can be
-/// walked as one list. `None` where the domain has no such clock or reset.
+/// **One step and the domain it is of**, so steps of different domains can be walked as one list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Action {
-    EnableClock {
-        clock: u32,
-        offset: Option<u32>,
-    },
-    SelectParent {
-        offset: Option<u32>,
-        parent: u32,
-    },
-    DeassertReset {
-        reset: u32,
-        bit: Option<ResetBit>,
-    },
-    /// A kind of step `Step` gains later, which this crate does not know how to store.
+enum AnyStep {
+    SystemTopGroup(Step<SystemTopGroup>),
+    System(Step<System>),
+    AlwaysOn(Step<AlwaysOn>),
+}
+
+/// What a step does, with its domain spent: the identifier it names, as its domain numbers it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    EnableClock(u32),
+    SelectParent,
+    DeassertReset(u32),
+    /// A kind of step `Step` gains later, which this crate does not know the order of.
     Unknown,
 }
 
-impl Action {
-    /// `step` with its words found in `domain`, the one domain its type allows.
-    fn new<D>(domain: &Domain<D>, step: &Step<D>) -> Action {
-        match *step {
-            Step::EnableClock(clock) => Action::EnableClock {
-                clock: clock.index(),
-                offset: domain.clock_offset(clock),
-            },
-            Step::SelectParent { clock, parent } => Action::SelectParent {
-                offset: domain.clock_offset(clock),
-                parent,
-            },
-            Step::DeassertReset(reset) => Action::DeassertReset {
-                reset: reset.index(),
-                bit: domain.reset_bit(reset),
-            },
-            _ => Action::Unknown,
-        }
+fn kind<D>(step: &Step<D>) -> Kind {
+    match *step {
+        Step::EnableClock(clock) => Kind::EnableClock(clock.index()),
+        Step::SelectParent { .. } => Kind::SelectParent,
+        Step::DeassertReset(reset) => Kind::DeassertReset(reset.index()),
+        _ => Kind::Unknown,
     }
 }
 
-fn system_top_group(step: &Step<SystemTopGroup>) -> (WindowName, Action) {
-    (
-        WindowName::SystemTopGroup,
-        Action::new(&SYSTEM_TOP_GROUP, step),
-    )
+impl AnyStep {
+    fn window(&self) -> WindowName {
+        match self {
+            AnyStep::SystemTopGroup(_) => WindowName::SystemTopGroup,
+            AnyStep::System(_) => WindowName::System,
+            AnyStep::AlwaysOn(_) => WindowName::AlwaysOn,
+        }
+    }
+
+    fn kind(&self) -> Kind {
+        match self {
+            AnyStep::SystemTopGroup(step) => kind(step),
+            AnyStep::System(step) => kind(step),
+            AnyStep::AlwaysOn(step) => kind(step),
+        }
+    }
+
+    /// The byte offset of the clock word an `EnableClock` step names, or `None`.
+    fn clock_offset(&self) -> Option<u32> {
+        fn offset<D>(domain: &Domain<D>, step: &Step<D>) -> Option<u32> {
+            match *step {
+                Step::EnableClock(clock) => domain.clock_offset(clock),
+                _ => None,
+            }
+        }
+        match self {
+            AnyStep::SystemTopGroup(step) => offset(&SYSTEM_TOP_GROUP, step),
+            AnyStep::System(step) => offset(&SYSTEM, step),
+            AnyStep::AlwaysOn(step) => offset(&ALWAYS_ON, step),
+        }
+    }
+
+    /// The status word and mask of the reset a `DeassertReset` step names, or `None`.
+    fn reset_status(&self) -> Option<(u32, u32)> {
+        fn status<D>(domain: &Domain<D>, step: &Step<D>) -> Option<(u32, u32)> {
+            match *step {
+                Step::DeassertReset(reset) => domain
+                    .reset_bit(reset)
+                    .map(|bit| (bit.status_offset, bit.mask)),
+                _ => None,
+            }
+        }
+        match self {
+            AnyStep::SystemTopGroup(step) => status(&SYSTEM_TOP_GROUP, step),
+            AnyStep::System(step) => status(&SYSTEM, step),
+            AnyStep::AlwaysOn(step) => status(&ALWAYS_ON, step),
+        }
+    }
+
+    /// **Take this one step through `jh7110_clock_and_reset`'s own walk**, in its domain's window.
+    fn take(
+        self,
+        windows: &mut impl Windows,
+        maximum_status_reads: u32,
+    ) -> Result<bool, BringUpError> {
+        let mut registers = Through(windows);
+        let taken = match self {
+            AnyStep::SystemTopGroup(step) => bring_up(
+                &SYSTEM_TOP_GROUP,
+                Plan::new(core::slice::from_ref(&step)),
+                &mut registers,
+                maximum_status_reads,
+            ),
+            AnyStep::System(step) => bring_up(
+                &SYSTEM,
+                Plan::new(core::slice::from_ref(&step)),
+                &mut registers,
+                maximum_status_reads,
+            ),
+            AnyStep::AlwaysOn(step) => bring_up(
+                &ALWAYS_ON,
+                Plan::new(core::slice::from_ref(&step)),
+                &mut registers,
+                maximum_status_reads,
+            ),
+        };
+        taken.map(|done| done.was_already_up())
+    }
 }
 
-fn system(step: &Step<System>) -> (WindowName, Action) {
-    (WindowName::System, Action::new(&SYSTEM, step))
+/// **The caller's [`Windows`] as the register access `jh7110_clock_and_reset`'s walk takes**, one
+/// implementation for each domain, so a step reaches only its own domain's window.
+struct Through<'w, W: ?Sized>(&'w mut W);
+
+impl<W: Windows + ?Sized> RegisterAccess<SystemTopGroup> for Through<'_, W> {
+    fn read(&mut self, offset: u32) -> u32 {
+        self.0.read(WindowName::SystemTopGroup, u64::from(offset))
+    }
+    fn write(&mut self, offset: u32, value: u32) {
+        self.0
+            .write(WindowName::SystemTopGroup, u64::from(offset), value);
+    }
 }
 
-fn always_on(step: &Step<AlwaysOn>) -> (WindowName, Action) {
-    (WindowName::AlwaysOn, Action::new(&ALWAYS_ON, step))
+impl<W: Windows + ?Sized> RegisterAccess<System> for Through<'_, W> {
+    fn read(&mut self, offset: u32) -> u32 {
+        self.0.read(WindowName::System, u64::from(offset))
+    }
+    fn write(&mut self, offset: u32, value: u32) {
+        self.0.write(WindowName::System, u64::from(offset), value);
+    }
+}
+
+impl<W: Windows + ?Sized> RegisterAccess<AlwaysOn> for Through<'_, W> {
+    fn read(&mut self, offset: u32) -> u32 {
+        self.0.read(WindowName::AlwaysOn, u64::from(offset))
+    }
+    fn write(&mut self, offset: u32, value: u32) {
+        self.0.write(WindowName::AlwaysOn, u64::from(offset), value);
+    }
 }
 
 /// **A block of the chip that a server brings up**, keyed by the physical address its registers
@@ -294,11 +382,42 @@ pub struct Counts {
     pub resets_in_plan: u8,
     /// Of those, the resets that read released within the poll bound.
     pub resets_released: u8,
-    /// Every clock read enabled and every reset released before anything was written.
+    /// Every clock read enabled, every parent read as the plan's, and every reset read released
+    /// before the walk wrote it.
     pub already_up: bool,
     /// Steps whose identifier the domain rejected, or whose kind the walk does not know, and so
     /// never stored.
     pub refused: u8,
+}
+
+impl Counts {
+    /// Count one step the dependency's walk took, or refused: a step whose identifier its domain
+    /// rejects, or whose parent is too wide, is refused before any store; a clock that did not read
+    /// enabled or a reset that did not read released is in the plan and not up.
+    fn count(&mut self, kind: Kind, taken: Result<bool, BringUpError>, up_before: &mut bool) {
+        let refused = matches!(
+            taken.as_ref().map_err(BringUpError::error),
+            Err(Error::ClockOutsideDomain { .. }
+                | Error::ResetOutsideDomain { .. }
+                | Error::ParentTooWide { .. })
+        );
+        if refused {
+            self.refused += 1;
+            return;
+        }
+        *up_before &= taken == Ok(true);
+        match kind {
+            Kind::EnableClock(_) => {
+                self.clocks_in_plan += 1;
+                self.clocks_running += u8::from(taken.is_ok());
+            }
+            Kind::DeassertReset(_) => {
+                self.resets_in_plan += 1;
+                self.resets_released += u8::from(taken.is_ok());
+            }
+            Kind::SelectParent | Kind::Unknown => {}
+        }
+    }
 }
 
 /// Why [`Device::set_rate`] changed nothing.
@@ -337,7 +456,7 @@ impl Device {
     /// Whether `windows` holds every window this device's plan draws on. [`Device::set_rate`] also
     /// needs the SYS window and the syscon, and checks for them itself.
     pub fn is_served_by(&self, windows: &impl Windows) -> bool {
-        self.steps().all(|(window, _)| windows.is_held(window))
+        self.steps().all(|step| windows.is_held(step.window()))
     }
 
     /// The `index`th clock the plan enables, counted across the parts in order: its window and its
@@ -345,8 +464,8 @@ impl Device {
     #[must_use]
     pub fn clock(&self, index: u8) -> Option<(WindowName, u32)> {
         self.steps()
-            .filter_map(|(window, action)| match action {
-                Action::EnableClock { clock, .. } => Some((window, clock)),
+            .filter_map(|step| match step.kind() {
+                Kind::EnableClock(clock) => Some((step.window(), clock)),
                 _ => None,
             })
             .nth(usize::from(index))
@@ -356,15 +475,15 @@ impl Device {
     #[must_use]
     pub fn reset(&self, index: u8) -> Option<(WindowName, u32)> {
         self.steps()
-            .filter_map(|(window, action)| match action {
-                Action::DeassertReset { reset, .. } => Some((window, reset)),
+            .filter_map(|step| match step.kind() {
+                Kind::DeassertReset(reset) => Some((step.window(), reset)),
                 _ => None,
             })
             .nth(usize::from(index))
     }
 
-    /// Every step of every part, with the part's window, in plan order.
-    fn steps(&self) -> impl Iterator<Item = (WindowName, Action)> + '_ {
+    /// Every step of every part, in plan order.
+    fn steps(&self) -> impl Iterator<Item = AnyStep> + '_ {
         self.parts
             .iter()
             .flat_map(|part| (0..).map_while(|index| part.step(index)))
@@ -372,63 +491,31 @@ impl Device {
 
     /// **Bring the device up**: every clock step of every part first (each parent choice where the
     /// plan puts it, before its clock's enable), then every reset, each polled at most
-    /// `poll_limit` times. Idempotent. The caller has checked [`Device::is_served_by`].
+    /// `poll_limit` times. Each step goes through `jh7110_clock_and_reset`'s own walk, one step at a
+    /// time, so a step that fails is counted and the walk goes on to the next. Idempotent. The
+    /// caller has checked [`Device::is_served_by`].
     pub fn bring_up(&self, windows: &mut impl Windows, poll_limit: u32) -> Counts {
         let mut counts = Counts::default();
         let mut up_before = true;
+        let maximum_status_reads = poll_limit.max(1);
         // Clocks before resets across the whole device, not part by part: a reset in one domain
         // may need a clock in another, and Linux's reset driver warns that a deassert against a
         // gated clock can hang.
-        for (window, action) in self.steps() {
-            match action {
-                Action::EnableClock { offset, .. } => {
-                    let Some(offset) = offset.map(u64::from) else {
-                        counts.refused += 1;
-                        continue;
-                    };
-                    let before = windows.read(window, offset);
-                    up_before &= ClockWord::from_bits(before).is_enabled();
-                    windows.write(window, offset, before | CLOCK_ENABLE);
-                    counts.clocks_in_plan += 1;
-                    counts.clocks_running +=
-                        u8::from(ClockWord::from_bits(windows.read(window, offset)).is_enabled());
+        for step in self.steps() {
+            match step.kind() {
+                Kind::EnableClock(_) | Kind::SelectParent => {
+                    let taken = step.take(windows, maximum_status_reads);
+                    counts.count(step.kind(), taken, &mut up_before);
                 }
-                Action::SelectParent { offset, parent } => {
-                    let Some(offset) = offset.map(u64::from) else {
-                        counts.refused += 1;
-                        continue;
-                    };
-                    let before = windows.read(window, offset);
-                    // A parent too wide for the multiplexer field is refused, not cut to another.
-                    let Ok(word) = ClockWord::from_bits(before).with_parent(parent) else {
-                        counts.refused += 1;
-                        continue;
-                    };
-                    windows.write(window, offset, word.to_bits());
-                }
-                Action::DeassertReset { .. } => {}
-                Action::Unknown => counts.refused += 1,
+                Kind::DeassertReset(_) => {}
+                Kind::Unknown => counts.refused += 1,
             }
         }
-        for (window, action) in self.steps() {
-            let Action::DeassertReset { bit, .. } = action else {
-                continue;
-            };
-            let Some(bit) = bit else {
-                counts.refused += 1;
-                continue;
-            };
-            counts.resets_in_plan += 1;
-            let (assert_offset, status_offset) =
-                (u64::from(bit.assert_offset), u64::from(bit.status_offset));
-            up_before &= is_deasserted(windows.read(window, status_offset), bit.mask);
-            // A read-modify-write: the word holds 31 other resets, and the server is the one
-            // writer of every reset word it holds.
-            let assert = windows.read(window, assert_offset);
-            windows.write(window, assert_offset, assert & !bit.mask);
-            let released = (0..poll_limit.max(1))
-                .any(|_| is_deasserted(windows.read(window, status_offset), bit.mask));
-            counts.resets_released += u8::from(released);
+        for step in self.steps() {
+            if let Kind::DeassertReset(_) = step.kind() {
+                let taken = step.take(windows, maximum_status_reads);
+                counts.count(step.kind(), taken, &mut up_before);
+            }
         }
         counts.already_up = up_before && counts.clocks_in_plan + counts.resets_in_plan > 0;
         counts
@@ -436,31 +523,25 @@ impl Device {
 
     /// **The `index`th clock's raw word**, or `None` beyond the device's own clocks.
     pub fn read_clock(&self, windows: &mut impl Windows, index: u8) -> Option<u32> {
-        let (window, offset) = self
+        let step = self
             .steps()
-            .filter_map(|(window, action)| match action {
-                Action::EnableClock { offset, .. } => Some((window, offset)),
-                _ => None,
-            })
+            .filter(|step| matches!(step.kind(), Kind::EnableClock(_)))
             .nth(usize::from(index))?;
-        Some(windows.read(window, u64::from(offset?)))
+        Some(windows.read(step.window(), u64::from(step.clock_offset()?)))
     }
 
     /// **Whether the `index`th reset is released**, read from its own status bit alone, or `None`
     /// beyond the device's own resets. The other 31 lines of the status word belong to other
     /// devices, so nothing of them leaves this function.
     pub fn read_reset(&self, windows: &mut impl Windows, index: u8) -> Option<bool> {
-        let (window, bit) = self
+        let step = self
             .steps()
-            .filter_map(|(window, action)| match action {
-                Action::DeassertReset { bit, .. } => Some((window, bit)),
-                _ => None,
-            })
+            .filter(|step| matches!(step.kind(), Kind::DeassertReset(_)))
             .nth(usize::from(index))?;
-        let bit = bit?;
+        let (status_offset, mask) = step.reset_status()?;
         Some(is_deasserted(
-            windows.read(window, u64::from(bit.status_offset)),
-            bit.mask,
+            windows.read(step.window(), u64::from(status_offset)),
+            mask,
         ))
     }
 
