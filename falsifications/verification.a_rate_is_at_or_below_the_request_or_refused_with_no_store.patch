@@ -1,0 +1,14 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 4a1f91a..f297826 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -601,9 +601,6 @@ impl Device {
+                 phase_locked_loop_2_pre_divider_word: phase_locked_loop_2,
+             },
+         );
+-        if parent_hertz / u64::from(MAXIMUM_SD_CARD_DIVIDER) > most_hertz {
+-            return Err(RateRefusal::NoRateAtOrBelow);
+-        }
+         let offset = SYSTEM
+             .clock_offset(clock)
+             .map(u64::from)

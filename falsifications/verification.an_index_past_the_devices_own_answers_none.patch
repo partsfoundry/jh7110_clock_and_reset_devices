@@ -1,0 +1,12 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 4a1f91a..6cf3f8c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -535,7 +535,6 @@ impl Device {
+     pub fn read_clock(&self, windows: &mut impl Windows, index: u8) -> Option<u32> {
+         let step = self
+             .steps()
+-            .filter(|step| matches!(step.kind(), Kind::EnableClock(_)))
+             .nth(usize::from(index))?;
+         Some(windows.read(step.window(), u64::from(step.clock_offset()?)))
+     }

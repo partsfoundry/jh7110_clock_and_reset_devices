@@ -629,3 +629,7 @@ impl Device {
 
 #[cfg(test)]
 mod tests;
+
+// The Kani proofs, compiled only by `cargo kani`.
+#[cfg(kani)]
+mod verification;
