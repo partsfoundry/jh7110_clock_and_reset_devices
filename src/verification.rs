@@ -193,40 +193,113 @@ fn part_counts(part: &Part) -> (usize, usize) {
     }
 }
 
-/// Falsification: replayable `falsifications/verification.an_index_past_the_devices_own_answers_none.patch`
-///
-/// **For every device in the table and every index, [`Device::clock`], [`Device::reset`],
+/// **The index lookups of one device**: [`Device::clock`], [`Device::reset`],
 /// [`Device::read_clock`] and [`Device::read_reset`] answer `None` exactly from the device's own
-/// count on**, counted from its plan's steps, and none of them panics or stores.
+/// count on, counted from its plan's steps, for any index, and none of them panics or stores.
+fn check_index_lookups(device: &Device) {
+    let (mut clocks, mut resets) = (0, 0);
+    for part in device.parts {
+        let (c, r) = part_counts(part);
+        clocks += c;
+        resets += r;
+    }
+    let index: u8 = kani::any();
+    let mut windows = CheckedWindows {
+        own: OwnWords::of(device),
+        last_read: None,
+        stores: 0,
+    };
+    assert_eq!(device.clock(index).is_some(), usize::from(index) < clocks);
+    assert_eq!(device.reset(index).is_some(), usize::from(index) < resets);
+    assert_eq!(
+        device.read_clock(&mut windows, index).is_some(),
+        usize::from(index) < clocks
+    );
+    assert_eq!(
+        device.read_reset(&mut windows, index).is_some(),
+        usize::from(index) < resets
+    );
+    assert_eq!(windows.stores, 0);
+}
+
+/// Falsification: replayable `falsifications/verification.an_index_past_the_devices_own_answers_none_for_the_entropy_source.patch`
+///
+/// The index lookups of `DEVICES[0]`, one device alone so each proof stays small; the eight
+/// harnesses together cover every device in the table.
 #[kani::proof]
 #[kani::unwind(17)]
-fn an_index_past_the_devices_own_answers_none() {
-    // Each device in turn, so the model checker sees one table entry at a time.
-    for device in &DEVICES {
-        let (mut clocks, mut resets) = (0, 0);
-        for part in device.parts {
-            let (c, r) = part_counts(part);
-            clocks += c;
-            resets += r;
-        }
-        let index: u8 = kani::any();
-        let mut windows = CheckedWindows {
-            own: OwnWords::of(device),
-            last_read: None,
-            stores: 0,
-        };
-        assert_eq!(device.clock(index).is_some(), usize::from(index) < clocks);
-        assert_eq!(device.reset(index).is_some(), usize::from(index) < resets);
-        assert_eq!(
-            device.read_clock(&mut windows, index).is_some(),
-            usize::from(index) < clocks
-        );
-        assert_eq!(
-            device.read_reset(&mut windows, index).is_some(),
-            usize::from(index) < resets
-        );
-        assert_eq!(windows.stores, 0);
-    }
+fn an_index_past_the_devices_own_answers_none_for_the_entropy_source() {
+    check_index_lookups(&DEVICES[0]);
+}
+
+/// Falsification: replayable `falsifications/verification.an_index_past_the_devices_own_answers_none_for_the_first_ethernet_port.patch`
+///
+/// The index lookups of `DEVICES[1]`, one device alone so each proof stays small; the eight
+/// harnesses together cover every device in the table.
+#[kani::proof]
+#[kani::unwind(17)]
+fn an_index_past_the_devices_own_answers_none_for_the_first_ethernet_port() {
+    check_index_lookups(&DEVICES[1]);
+}
+
+/// Falsification: replayable `falsifications/verification.an_index_past_the_devices_own_answers_none_for_the_second_ethernet_port.patch`
+///
+/// The index lookups of `DEVICES[2]`, one device alone so each proof stays small; the eight
+/// harnesses together cover every device in the table.
+#[kani::proof]
+#[kani::unwind(17)]
+fn an_index_past_the_devices_own_answers_none_for_the_second_ethernet_port() {
+    check_index_lookups(&DEVICES[2]);
+}
+
+/// Falsification: replayable `falsifications/verification.an_index_past_the_devices_own_answers_none_for_the_first_sd_card_controller.patch`
+///
+/// The index lookups of `DEVICES[3]`, one device alone so each proof stays small; the eight
+/// harnesses together cover every device in the table.
+#[kani::proof]
+#[kani::unwind(17)]
+fn an_index_past_the_devices_own_answers_none_for_the_first_sd_card_controller() {
+    check_index_lookups(&DEVICES[3]);
+}
+
+/// Falsification: replayable `falsifications/verification.an_index_past_the_devices_own_answers_none_for_the_second_sd_card_controller.patch`
+///
+/// The index lookups of `DEVICES[4]`, one device alone so each proof stays small; the eight
+/// harnesses together cover every device in the table.
+#[kani::proof]
+#[kani::unwind(17)]
+fn an_index_past_the_devices_own_answers_none_for_the_second_sd_card_controller() {
+    check_index_lookups(&DEVICES[4]);
+}
+
+/// Falsification: replayable `falsifications/verification.an_index_past_the_devices_own_answers_none_for_the_power_management_chip_bus.patch`
+///
+/// The index lookups of `DEVICES[5]`, one device alone so each proof stays small; the eight
+/// harnesses together cover every device in the table.
+#[kani::proof]
+#[kani::unwind(17)]
+fn an_index_past_the_devices_own_answers_none_for_the_power_management_chip_bus() {
+    check_index_lookups(&DEVICES[5]);
+}
+
+/// Falsification: replayable `falsifications/verification.an_index_past_the_devices_own_answers_none_for_the_pulse_width_modulation_audio.patch`
+///
+/// The index lookups of `DEVICES[6]`, one device alone so each proof stays small; the eight
+/// harnesses together cover every device in the table.
+#[kani::proof]
+#[kani::unwind(17)]
+fn an_index_past_the_devices_own_answers_none_for_the_pulse_width_modulation_audio() {
+    check_index_lookups(&DEVICES[6]);
+}
+
+/// Falsification: replayable `falsifications/verification.an_index_past_the_devices_own_answers_none_for_the_audio_direct_memory_access.patch`
+///
+/// The index lookups of `DEVICES[7]`, one device alone so each proof stays small; the eight
+/// harnesses together cover every device in the table.
+#[kani::proof]
+#[kani::unwind(17)]
+fn an_index_past_the_devices_own_answers_none_for_the_audio_direct_memory_access() {
+    check_index_lookups(&DEVICES[7]);
 }
 
 /// The most distinct words one [`Device::set_rate`] call touches: four SYS bus words, three
