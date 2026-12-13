@@ -126,16 +126,13 @@ impl Part {
             Part::AlwaysOn(plan) => plan.steps().get(index).copied().map(AnyStep::AlwaysOn),
             Part::FirstEthernetPort(bring_up) => {
                 // A plain loop: an iterator chain here unrolls far beyond what Kani can hold.
-                let mut steps = bring_up.steps();
-                let mut at = 0;
-                while let Some(step) = steps.next() {
+                for (at, step) in bring_up.steps().enumerate() {
                     if at == index {
                         return Some(match step {
                             Gmac0Step::System(step) => AnyStep::System(step),
                             Gmac0Step::AlwaysOn(step) => AnyStep::AlwaysOn(step),
                         });
                     }
-                    at += 1;
                 }
                 None
             }
@@ -506,23 +503,42 @@ impl Device {
     /// domain's clock number.
     #[must_use]
     pub fn clock(&self, index: u8) -> Option<(WindowName, u32)> {
-        self.steps()
-            .filter_map(|step| match step.kind() {
-                Kind::EnableClock(clock) => Some((step.window(), clock)),
-                _ => None,
-            })
-            .nth(usize::from(index))
+        let step = self.nth_step(index, |kind| matches!(kind, Kind::EnableClock(_)))?;
+        match step.kind() {
+            Kind::EnableClock(clock) => Some((step.window(), clock)),
+            _ => None,
+        }
     }
 
     /// The `index`th reset the plan releases, counted as [`Device::clock`] counts.
     #[must_use]
     pub fn reset(&self, index: u8) -> Option<(WindowName, u32)> {
-        self.steps()
-            .filter_map(|step| match step.kind() {
-                Kind::DeassertReset(reset) => Some((step.window(), reset)),
-                _ => None,
-            })
-            .nth(usize::from(index))
+        let step = self.nth_step(index, |kind| matches!(kind, Kind::DeassertReset(_)))?;
+        match step.kind() {
+            Kind::DeassertReset(reset) => Some((step.window(), reset)),
+            _ => None,
+        }
+    }
+
+    /// The `index`th step, counted across the parts in order, among those whose kind `wanted`
+    /// accepts. Two plain loops, so Kani unrolls a bounded count instead of an iterator chain.
+    fn nth_step(&self, index: u8, wanted: fn(Kind) -> bool) -> Option<AnyStep> {
+        let mut seen = 0usize;
+        let mut part = 0;
+        while part < self.parts.len() {
+            let mut at = 0;
+            while let Some(step) = self.parts[part].step(at) {
+                if wanted(step.kind()) {
+                    if seen == usize::from(index) {
+                        return Some(step);
+                    }
+                    seen += 1;
+                }
+                at += 1;
+            }
+            part += 1;
+        }
+        None
     }
 
     /// Every step of every part, in plan order.
@@ -568,10 +584,7 @@ impl Device {
 
     /// **The `index`th clock's raw word**, or `None` beyond the device's own clocks.
     pub fn read_clock(&self, windows: &mut impl Windows, index: u8) -> Option<u32> {
-        let step = self
-            .steps()
-            .filter(|step| matches!(step.kind(), Kind::EnableClock(_)))
-            .nth(usize::from(index))?;
+        let step = self.nth_step(index, |kind| matches!(kind, Kind::EnableClock(_)))?;
         Some(windows.read(step.window(), u64::from(step.clock_offset()?)))
     }
 
@@ -579,10 +592,7 @@ impl Device {
     /// beyond the device's own resets. The other 31 lines of the status word belong to other
     /// devices, so nothing of them leaves this function.
     pub fn read_reset(&self, windows: &mut impl Windows, index: u8) -> Option<bool> {
-        let step = self
-            .steps()
-            .filter(|step| matches!(step.kind(), Kind::DeassertReset(_)))
-            .nth(usize::from(index))?;
+        let step = self.nth_step(index, |kind| matches!(kind, Kind::DeassertReset(_)))?;
         let (status_offset, mask) = step.reset_status()?;
         Some(is_deasserted(
             windows.read(step.window(), u64::from(status_offset)),
