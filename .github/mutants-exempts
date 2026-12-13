@@ -13,3 +13,5 @@ src/lib.rs: replace += with *= in Device::bring_up # the same unreachable Unknow
 src/lib.rs: replace == with != in Part::step # the loop then never reaches the step it is asked for, so Steps::next never ends and the run ends only at the mutation timeout; no test can observe a hang
 src/lib.rs: replace += with *= in <impl Iterator for Steps<'_>>::next (2 mutants) # a counter that starts at 0 and is multiplied stays at 0, so the walk repeats the same step forever and the run ends only at the mutation timeout
 src/lib.rs: replace += with *= in Device::nth_step # the same stuck counter: the loop over a part's steps never ends, and no test can observe a hang
+src/lib.rs: replace > with >= in domain_end (2 mutants) # each comparison picks the larger of two values, and on a tie both arms return the same value
+src/lib.rs: replace | with ^ in Device::set_rate # gated has CLOCK_ENABLE cleared (with_divider changes only the divider field), so it shares no bit with before & CLOCK_ENABLE and | equals ^
