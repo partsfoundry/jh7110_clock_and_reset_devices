@@ -49,6 +49,44 @@ clocks before resets across domains, idempotence, an address that names no devic
 the device's own. They also cover no store outside the device's own words, and both set-rate
 refusals. Nothing has run on silicon.
 
+A model checker has proven no property yet. The crate has no Kani harness, so the `proofs` badge
+above reports a job that verifies nothing; issue
+[#2](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/2) tracks the harnesses.
+
+## Building and testing
+
+```sh
+cargo build
+cargo test
+rustup target add aarch64-unknown-none-softfloat riscv64imac-unknown-none-elf x86_64-unknown-none
+cargo build --target x86_64-unknown-none   # also aarch64-unknown-none-softfloat, riscv64imac-unknown-none-elf
+```
+
+The crate has no feature, so you need none. `cargo test` runs the unit tests and the doctest above,
+in well under a second. Run `rustup target add` once, before the first bare-metal build; CI builds
+the crate for those three targets.
+
+### Running the proofs
+
+The proofs need Kani, which `rustup` does not install. `cargo kani --version` tells whether it is
+already present. To install it, once and with network access, run
+`cargo install --locked kani-verifier --version 0.68.0`, then `cargo kani setup`, which downloads a
+model checker. CI uses version 0.68.0.
+
+Then run `cargo kani` from the crate's directory. Until the harnesses of
+[#2](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/2) land, it finishes in
+about a second, prints `No proof harnesses (functions with #[kani::proof]) were found to verify.`
+and exits 0. There is no harness to run alone and no falsification patch to apply yet. Once there
+are, `cargo kani --harness <path> --exact` runs one.
+
+A run prints warnings that look alarming. Expect all of them today:
+
+- `warning: use of an unstable feature`, about `#![feature(register_tool)]`, which Kani sets.
+- `warning: trailing semicolon in macro used in expression position`, once for each compile-time
+  window check in `src/lib.rs`, followed by "the following packages contain code that will be
+  rejected by a future version of Rust". Kani's own `assert!` causes it; issue
+  [#4](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/4) tracks the fix.
+
 ## BUGS
 
 Each device's plan is a constant, never the device tree's `clocks` and `resets`. Five are
@@ -57,7 +95,17 @@ from Linux's binding headers.
 
 ## Minimum Rust version
 
-Rust 1.88.
+Rust 1.88. To check it:
+
+```sh
+rustup toolchain install 1.88 --target x86_64-unknown-none
+cargo +1.88 test
+cargo +1.88 build --target x86_64-unknown-none
+```
+
+Rust 1.88 prints `warning: function domain_end is never used`, which later compilers do not; the
+function has a use, in a compile-time check. Issue
+[#4](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/4) tracks it.
 
 ## License
 
