@@ -125,12 +125,45 @@ impl Part {
             Part::System(plan) => plan.steps().get(index).copied().map(AnyStep::System),
             Part::AlwaysOn(plan) => plan.steps().get(index).copied().map(AnyStep::AlwaysOn),
             Part::FirstEthernetPort(bring_up) => {
-                bring_up.steps().nth(index).map(|step| match step {
-                    Gmac0Step::System(step) => AnyStep::System(step),
-                    Gmac0Step::AlwaysOn(step) => AnyStep::AlwaysOn(step),
-                })
+                // A plain loop: an iterator chain here unrolls far beyond what Kani can hold.
+                let mut steps = bring_up.steps();
+                let mut at = 0;
+                while let Some(step) = steps.next() {
+                    if at == index {
+                        return Some(match step {
+                            Gmac0Step::System(step) => AnyStep::System(step),
+                            Gmac0Step::AlwaysOn(step) => AnyStep::AlwaysOn(step),
+                        });
+                    }
+                    at += 1;
+                }
+                None
             }
         }
+    }
+}
+
+/// The steps of a device's parts in order, walked by two indices rather than by an iterator chain,
+/// so that Kani unrolls a bounded loop instead of nested closures.
+struct Steps<'a> {
+    parts: &'a [Part],
+    part: usize,
+    step: usize,
+}
+
+impl Iterator for Steps<'_> {
+    type Item = AnyStep;
+
+    fn next(&mut self) -> Option<AnyStep> {
+        while self.part < self.parts.len() {
+            if let Some(step) = self.parts[self.part].step(self.step) {
+                self.step += 1;
+                return Some(step);
+            }
+            self.part += 1;
+            self.step = 0;
+        }
+        None
     }
 }
 
@@ -493,10 +526,12 @@ impl Device {
     }
 
     /// Every step of every part, in plan order.
-    fn steps(&self) -> impl Iterator<Item = AnyStep> + '_ {
-        self.parts
-            .iter()
-            .flat_map(|part| (0..).map_while(|index| part.step(index)))
+    fn steps(&self) -> Steps<'_> {
+        Steps {
+            parts: self.parts,
+            part: 0,
+            step: 0,
+        }
     }
 
     /// **Bring the device up**: every clock step of every part first (each parent choice where the
