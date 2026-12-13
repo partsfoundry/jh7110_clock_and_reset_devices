@@ -155,7 +155,8 @@ fn a_walk_stores_only_to_the_devices_own_words() {
             last_read: None,
             stores: 0,
         };
-        let poll_limit = kani::any_where(|limit: &u32| *limit <= 2);
+        let poll_limit: u32 = kani::any();
+        kani::assume(poll_limit <= 2);
         device.bring_up(&mut windows, poll_limit);
         assert!(windows.stores > 0);
     }
@@ -658,7 +659,9 @@ impl Windows for RememberingWindows {
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_rate_is_at_or_below_the_request_or_refused_with_no_store() {
-    let device = &DEVICES[kani::any_where(|index: &usize| *index < DEVICES.len())];
+    let device_index: usize = kani::any();
+    kani::assume(device_index < DEVICES.len());
+    let device = &DEVICES[device_index];
     let most_hertz: u64 = kani::any();
     let mut windows = RememberingWindows::new();
     match device.set_rate(&mut windows, most_hertz) {
