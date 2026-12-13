@@ -77,7 +77,7 @@ model checker. CI uses version 0.68.0.
 
 Then run `cargo kani` from the crate's directory: it runs all 34 harnesses and reports
 `34 successfully verified harnesses, 0 failures, 34 total`. The slowest, the first Ethernet port's
-two read lookups, take about 7.5 minutes and about 11 GB of memory each; the rest finish in under a
+two read lookups, take about 7.5 minutes and about 11 gigabytes of memory each; the rest finish in under a
 minute. `cargo kani --harness <path> --exact` runs one.
 
 A run prints warnings that look alarming. Expect all of them today:
