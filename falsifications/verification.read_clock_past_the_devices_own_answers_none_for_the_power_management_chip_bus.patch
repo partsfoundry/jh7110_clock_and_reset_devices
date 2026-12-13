@@ -1,0 +1,13 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index a9865df..d452fe3 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -529,7 +529,7 @@ impl Device {
+             let mut at = 0;
+             while let Some(step) = self.parts[part].step(at) {
+                 if wanted(step.kind()) {
+-                    if seen == usize::from(index) {
++                    if seen == usize::from(index) + 1 {
+                         return Some(step);
+                     }
+                     seen += 1;

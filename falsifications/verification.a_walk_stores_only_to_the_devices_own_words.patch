@@ -1,0 +1,13 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index a9865df..ce0aa66 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -299,7 +299,7 @@ impl<W: Windows + ?Sized> RegisterAccess<AlwaysOn> for Through<'_, W> {
+         self.0.read(WindowName::AlwaysOn, u64::from(offset))
+     }
+     fn write(&mut self, offset: u32, value: u32) {
+-        self.0.write(WindowName::AlwaysOn, u64::from(offset), value);
++        self.0.write(WindowName::System, u64::from(offset), value);
+     }
+ }
+ 

@@ -49,9 +49,11 @@ clocks before resets across domains, idempotence, an address that names no devic
 the device's own. They also cover no store outside the device's own words, and both set-rate
 refusals. Nothing has run on silicon.
 
-A model checker has proven no property yet. The crate has no Kani harness, so the `proofs` badge
-above reports a job that verifies nothing; issue
-[#2](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/2) tracks the harnesses.
+Kani proves three properties for every device in the table. A device's walk stores only to that
+device's own words. An index past the device's own clocks or resets answers `None`, and the two
+reads store nothing. A rate is at or below the request, or refused with no store. That is 34
+harnesses: the walk, the rate, and the index lookups, one harness per lookup and per device. Each
+carries a falsification patch under `falsifications/`.
 
 ## Building and testing
 
@@ -73,11 +75,10 @@ already present. To install it, once and with network access, run
 `cargo install --locked kani-verifier --version 0.68.0`, then `cargo kani setup`, which downloads a
 model checker. CI uses version 0.68.0.
 
-Then run `cargo kani` from the crate's directory. Until the harnesses of
-[#2](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/2) land, it finishes in
-about a second, prints `No proof harnesses (functions with #[kani::proof]) were found to verify.`
-and exits 0. There is no harness to run alone and no falsification patch to apply yet. Once there
-are, `cargo kani --harness <path> --exact` runs one.
+Then run `cargo kani` from the crate's directory: it runs all 34 harnesses and reports
+`34 successfully verified harnesses, 0 failures, 34 total`. The slowest, the first Ethernet port's
+two read lookups, take about 7.5 minutes and about 11 gigabytes of memory each; the rest finish in under a
+minute. `cargo kani --harness <path> --exact` runs one.
 
 A run prints warnings that look alarming. Expect all of them today:
 
