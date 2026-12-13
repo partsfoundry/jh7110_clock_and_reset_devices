@@ -18,4 +18,13 @@ What a run is:
    not against the stranger.
 4. Record the date on the line below.
 
-Last run: none
+Last run: 2026-12-12
+
+Result of that run: against `e9ea187`, the stranger built the crate, passed its tests, built it for
+the three bare-metal targets and checked Rust 1.88, but guessed every command, because the README
+named none. `cargo kani` found no harness to run: the crate has none yet, which
+[issue 2](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/2) tracks. It found
+seven gaps in the README, all fixed in the change that recorded the run, and one in the code, the
+compile-time checks that warn under Kani and under Rust 1.88, filed as
+[issue 4](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/4). The full record is
+in [the run appendix](stranger-test-run-2026-12-12.md).
