@@ -272,13 +272,13 @@ fn clock_past_the_devices_own_answers_none_for_the_first_ethernet_port() {
     check_clock(&DEVICES[1]);
 }
 
-/// Falsification: replayable `falsifications/verification.clock_past_the_devices_own_answers_none_for_the_second_ethernet_port.patch`
+/// Falsification: replayable `falsifications/verification.clock_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port.patch`
 ///
 /// `Device::clock` on `DEVICES[2]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn clock_past_the_devices_own_answers_none_for_the_second_ethernet_port() {
+fn clock_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port() {
     check_clock(&DEVICES[2]);
 }
 
@@ -292,13 +292,13 @@ fn clock_past_the_devices_own_answers_none_for_the_first_sd_card_controller() {
     check_clock(&DEVICES[3]);
 }
 
-/// Falsification: replayable `falsifications/verification.clock_past_the_devices_own_answers_none_for_the_second_sd_card_controller.patch`
+/// Falsification: replayable `falsifications/verification.clock_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller.patch`
 ///
 /// `Device::clock` on `DEVICES[4]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn clock_past_the_devices_own_answers_none_for_the_second_sd_card_controller() {
+fn clock_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller() {
     check_clock(&DEVICES[4]);
 }
 
@@ -352,13 +352,13 @@ fn reset_past_the_devices_own_answers_none_for_the_first_ethernet_port() {
     check_reset(&DEVICES[1]);
 }
 
-/// Falsification: replayable `falsifications/verification.reset_past_the_devices_own_answers_none_for_the_second_ethernet_port.patch`
+/// Falsification: replayable `falsifications/verification.reset_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port.patch`
 ///
 /// `Device::reset` on `DEVICES[2]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn reset_past_the_devices_own_answers_none_for_the_second_ethernet_port() {
+fn reset_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port() {
     check_reset(&DEVICES[2]);
 }
 
@@ -372,13 +372,13 @@ fn reset_past_the_devices_own_answers_none_for_the_first_sd_card_controller() {
     check_reset(&DEVICES[3]);
 }
 
-/// Falsification: replayable `falsifications/verification.reset_past_the_devices_own_answers_none_for_the_second_sd_card_controller.patch`
+/// Falsification: replayable `falsifications/verification.reset_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller.patch`
 ///
 /// `Device::reset` on `DEVICES[4]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn reset_past_the_devices_own_answers_none_for_the_second_sd_card_controller() {
+fn reset_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller() {
     check_reset(&DEVICES[4]);
 }
 
@@ -432,13 +432,13 @@ fn read_clock_past_the_devices_own_answers_none_for_the_first_ethernet_port() {
     check_read_clock(&DEVICES[1]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_second_ethernet_port.patch`
+/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port.patch`
 ///
 /// `Device::read_clock` on `DEVICES[2]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_clock_past_the_devices_own_answers_none_for_the_second_ethernet_port() {
+fn read_clock_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port() {
     check_read_clock(&DEVICES[2]);
 }
 
@@ -452,13 +452,13 @@ fn read_clock_past_the_devices_own_answers_none_for_the_first_sd_card_controller
     check_read_clock(&DEVICES[3]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_second_sd_card_controller.patch`
+/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller.patch`
 ///
 /// `Device::read_clock` on `DEVICES[4]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_clock_past_the_devices_own_answers_none_for_the_second_sd_card_controller() {
+fn read_clock_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller() {
     check_read_clock(&DEVICES[4]);
 }
 
@@ -512,13 +512,13 @@ fn read_reset_past_the_devices_own_answers_none_for_the_first_ethernet_port() {
     check_read_reset(&DEVICES[1]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_second_ethernet_port.patch`
+/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port.patch`
 ///
 /// `Device::read_reset` on `DEVICES[2]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_reset_past_the_devices_own_answers_none_for_the_second_ethernet_port() {
+fn read_reset_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port() {
     check_read_reset(&DEVICES[2]);
 }
 
@@ -532,13 +532,13 @@ fn read_reset_past_the_devices_own_answers_none_for_the_first_sd_card_controller
     check_read_reset(&DEVICES[3]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_second_sd_card_controller.patch`
+/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller.patch`
 ///
 /// `Device::read_reset` on `DEVICES[4]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_reset_past_the_devices_own_answers_none_for_the_second_sd_card_controller() {
+fn read_reset_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller() {
     check_read_reset(&DEVICES[4]);
 }
 

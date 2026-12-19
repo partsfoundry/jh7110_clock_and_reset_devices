@@ -315,7 +315,7 @@ pub struct Device {
     pub rated_clock: Option<ClockId<System>>,
 }
 
-/// **What the second gigabit Ethernet controller needs**, wholly in the SYS domain. Identifiers
+/// **What the gmac1 gigabit Ethernet controller needs**, wholly in the SYS domain. Identifiers
 /// are mainline's `starfive,jh7110-crg.h` (`JH7110_SYSCLK_GMAC1_*`, `JH7110_SYSRST_GMAC1_*`), and
 /// the order mirrors [`GMAC0_BRING_UP`]'s:
 ///
@@ -326,7 +326,7 @@ pub struct Device {
 /// 3. The bus clocks (98 and 97) and the transmit clock (105). Its inverted twin (106) is an
 ///    inverter and has no gate.
 /// 4. The two resets (66 and 67), released once every clock runs.
-pub const SECOND_ETHERNET_PORT_BRING_UP: Plan<'static, System> = Plan::new(&[
+pub const GMAC1_BRING_UP: Plan<'static, System> = Plan::new(&[
     Step::EnableClock(ClockId::new(107)),
     Step::EnableClock(ClockId::new(102)),
     Step::SelectParent {
@@ -381,7 +381,7 @@ pub const DEVICES: [Device; 8] = [
     },
     Device {
         base_physical_address: 0x1604_0000,
-        parts: &[Part::System(SECOND_ETHERNET_PORT_BRING_UP)],
+        parts: &[Part::System(GMAC1_BRING_UP)],
         rated_clock: None,
     },
     Device {
