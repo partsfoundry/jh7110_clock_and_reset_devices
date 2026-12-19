@@ -213,14 +213,14 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
     assert!(ClockWord::from_bits(transmit).is_enabled());
 }
 
-/// **The second port draws on the SYS window alone**, selects its transmit parent while the
+/// **The gmac1 port draws on the SYS window alone**, selects its transmit parent while the
 /// transmit clock is gated, and releases exactly SYS resets 66 and 67 (bits 2 and 3 of the third
 /// reset word): the words that are `gmac1`'s and no other device's.
 #[test]
-fn the_second_ethernet_port_comes_up_in_the_system_window_alone() {
-    let second = Device::at(0x1604_0000).unwrap();
+fn the_gmac1_ethernet_port_comes_up_in_the_system_window_alone() {
+    let gmac1 = Device::at(0x1604_0000).unwrap();
     let mut f = Fake::new();
-    let counts = second.bring_up(&mut f, 4);
+    let counts = gmac1.bring_up(&mut f, 4);
     assert_eq!(
         counts,
         Counts {
@@ -306,18 +306,18 @@ fn a_reset_store_keeps_the_other_31_lines_of_its_word() {
 }
 
 #[test]
-fn a_second_bring_up_says_already_up_and_changes_nothing() {
+fn a_repeated_bring_up_says_already_up_and_changes_nothing() {
     let mut f = Fake::new();
     let first = entropy_source().bring_up(&mut f, 1);
     assert!(!first.already_up);
     let words = f.words;
-    let second = entropy_source().bring_up(&mut f, 1);
-    assert!(second.already_up);
+    let repeated = entropy_source().bring_up(&mut f, 1);
+    assert!(repeated.already_up);
     assert_eq!(f.words, words);
     assert_eq!(
         Counts {
             already_up: false,
-            ..second
+            ..repeated
         },
         first
     );
@@ -476,7 +476,7 @@ fn a_rate_is_refused_where_no_divider_reaches_it_or_no_rated_clock_exists() {
 }
 
 #[test]
-fn each_domain_ends_where_its_last_word_does() {
+fn each_domain_ends_where_its_words_end() {
     // The reset status words end each domain: SYS has 190 clocks and 4 reset words, STG 29 and 1,
     // the always-on domain 14 and 1.
     assert_eq!(domain_end(&SYSTEM_TOP_GROUP), 0x7c);

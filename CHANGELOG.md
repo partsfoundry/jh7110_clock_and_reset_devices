@@ -6,6 +6,7 @@ sentence beside it.
 ## Unreleased
 
 - First version.
+- Rename the public const `SECOND_ETHERNET_PORT_BRING_UP` to `GMAC1_BRING_UP` and the ordinal test and Kani harness names to the devices they name, for crate-workflows v34's ordinals rule.
 
 ## 0.1.0-pre.1 - 2026-12-12
 
