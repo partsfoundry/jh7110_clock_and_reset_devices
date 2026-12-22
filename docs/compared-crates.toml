@@ -1,11 +1,15 @@
 # The crates and projects the README's "How it differs from" section makes claims about, each at the
-# version or revision the claims were read from and the date (UTC) it was read. No crate on
-# crates.io holds this class, so the file lists no [[crate]]; the comparison is with the device tree
-# and the kernel drivers. The template's check holds this file and the section together, and its
-# weekly run opens an issue when one of them moves on.
+# version or revision the claims were read from and the date (UTC) it was read. The template's check
+# holds this file and the section together, and its weekly run opens an issue when one of them moves
+# on.
+
+[[crate]]
+name = "jh7110_clock_and_reset"
+version = "0.1.1"
+read = 2026-12-22
 
 [[project]]
 name = "Linux"
 repository = "https://github.com/torvalds/linux.git"
-revision = "v6.19"
-read = 2026-12-15
+revision = "v7.4"
+read = 2026-12-22
