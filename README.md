@@ -91,8 +91,8 @@ A run prints warnings that look alarming. Expect all of them today:
 ## BUGS
 
 Each device's plan is a constant, never the device tree's `clocks` and `resets`. Five are
-`jh7110_clock_and_reset`'s. The audio converter's and the DMA engine's are this crate's, numbered
-from Linux's binding headers.
+`jh7110_clock_and_reset`'s. Those of `gmac1`, the audio converter and the DMA engine are this
+crate's, numbered from Linux's binding headers.
 
 ## How it differs from the Linux device drivers
 
