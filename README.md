@@ -96,9 +96,10 @@ from Linux's binding headers.
 
 ## How it differs from the Linux device drivers
 
-No crate on crates.io holds a table of the clocks and resets a JH7110 device needs, so this section
-names no crate peer. A reader otherwise has each device's driver in Linux, which asks for what the
-device's node in `jh7110.dtsi` names, the vendor's manual, or a bare volatile write.
+The closest crate on crates.io is `jh7110_clock_and_reset` 0.1.1, which this crate depends on. It
+holds the plans of five of these eight devices as constants, with no lookup by address. A reader
+otherwise has each device's driver in Linux, which asks for what the device's node in `jh7110.dtsi`
+names, the vendor's manual, or a bare volatile write.
 
 This crate answers by the base address: `Device::at` turns the base a node gives into the device, and
 the device's methods touch that device's clocks and resets alone, across the three windows. It carries
