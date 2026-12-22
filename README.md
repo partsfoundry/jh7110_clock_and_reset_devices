@@ -103,7 +103,7 @@ device's node in `jh7110.dtsi` names, the vendor's manual, or a bare volatile wr
 This crate answers by the base address: `Device::at` turns the base a node gives into the device, and
 the device's methods touch that device's clocks and resets alone, across the three windows. It carries
 the order as well, clocks before resets, so no driver repeats it, and it holds eight devices. Read on
-2026-12-15, at Linux 6.19; [`docs/compared-crates.toml`](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/blob/main/docs/compared-crates.toml)
+2026-12-22, at Linux 7.4; [`docs/compared-crates.toml`](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/blob/main/docs/compared-crates.toml)
 holds the dates.
 
 ## Minimum Rust version
