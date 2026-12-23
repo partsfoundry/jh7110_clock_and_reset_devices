@@ -1,8 +1,8 @@
 # Seconds each harness of 20 seconds or more took on the hosted run at 3aa519c, one at a time. They
 # balance the proof shards and prove nothing; a harness without a line is short.
 verification::a_walk_stores_only_to_the_devices_own_words 528
-verification::read_clock_past_the_devices_own_answers_none_for_the_first_ethernet_port 251
-verification::read_reset_past_the_devices_own_answers_none_for_the_first_ethernet_port 244
+verification::read_clock_past_the_devices_own_is_refused_for_the_first_ethernet_port 251
+verification::read_reset_past_the_devices_own_is_refused_for_the_first_ethernet_port 244
 verification::clock_past_the_devices_own_answers_none_for_the_first_ethernet_port 40
 verification::a_rate_is_at_or_below_the_request_or_refused_with_no_store 35
 verification::reset_past_the_devices_own_answers_none_for_the_first_ethernet_port 31

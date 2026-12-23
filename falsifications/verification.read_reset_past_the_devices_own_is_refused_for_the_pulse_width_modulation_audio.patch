@@ -1,8 +1,10 @@
+Region: 1 src/lib.rs Device::nth_step sha256:a22e665a2b4aaa004e774d28d54edca44faff39bea17203ea46c13e5f70656a9
+
 diff --git a/src/lib.rs b/src/lib.rs
 index a9865df..d452fe3 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -529,7 +529,7 @@ impl Device {
+@@ -605,7 +605,7 @@
              let mut at = 0;
              while let Some(step) = self.parts[part].step(at) {
                  if wanted(step.kind()) {
