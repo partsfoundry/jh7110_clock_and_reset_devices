@@ -648,7 +648,7 @@ fn a_step_its_domain_rejects_is_counted_refused_and_never_stored() {
     assert_eq!(counts.refused, 3);
     assert_eq!(counts.clocks_in_plan + counts.resets_in_plan, 0);
     assert!(f.writes().is_empty());
-    // The step the domain rejects is still counted as the device's, and reads as nothing.
+    // The step the domain rejects is still counted as the device's, and a read of it is refused by name.
     assert_eq!(bad.clock(0), Some((WindowName::SystemTopGroup, 9_999)));
     assert_eq!(
         bad.read_clock(&mut f, 0),
