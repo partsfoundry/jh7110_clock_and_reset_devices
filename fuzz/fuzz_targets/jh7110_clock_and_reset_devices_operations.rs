@@ -175,7 +175,11 @@ fuzz_target!(|data: &[u8]| {
     match &rate {
         Ok(rate) => {
             assert!(rate.hertz <= most_hertz, "a rate exceeded the request");
-            assert_eq!(windows.writes, writes_before + 2, "a rate stored twice");
+            assert_eq!(
+                windows.writes,
+                writes_before + 2,
+                "a rate did not store exactly twice"
+            );
         }
         Err(_) => assert_eq!(windows.writes, writes_before, "a refusal stored a word"),
     }
