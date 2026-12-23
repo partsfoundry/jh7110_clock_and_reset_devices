@@ -76,17 +76,33 @@ already present. To install it, once and with network access, run
 model checker. CI uses version 0.68.0.
 
 Then run `cargo kani` from the crate's directory: it runs all 34 harnesses and reports
-`34 successfully verified harnesses, 0 failures, 34 total`. The slowest, the first Ethernet port's
-two read lookups, take about 7.5 minutes and about 11 gigabytes of memory each; the rest finish in under a
-minute. `cargo kani --harness <path> --exact` runs one.
+`34 successfully verified harnesses, 0 failures, 34 total`. A full run takes about 20 minutes. On the
+hosted run at `3aa519c`, `.github/kani-harness-seconds` records the walk at 528 seconds and the first
+Ethernet port's two read lookups at 251 and 244 seconds; every other harness takes 40 seconds or
+less. Allow 11 gigabytes of memory for each of those three. Run one harness with
+`cargo kani --harness <path> --exact`.
 
-A run prints warnings that look alarming. Expect all of them today:
+A passing run prints two warnings that look alarming. Expect both:
 
 - `warning: use of an unstable feature`, about `#![feature(register_tool)]`, which Kani sets.
-- `warning: trailing semicolon in macro used in expression position`, once for each compile-time
-  window check in `src/lib.rs`, followed by "the following packages contain code that will be
-  rejected by a future version of Rust". Kani's own `assert!` causes it; issue
-  [#4](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/4) tracks the fix.
+- `warning: Found the following unsupported constructs`, which names `caller_location` and
+  `foreign function`. No harness reaches either; Kani fails a harness that does.
+
+### Running one falsification patch
+
+Each file in `falsifications/` applies a small defect that turns its harness red. Apply one from the
+top directory of a git checkout, confirm the proof fails, then revert it. This one takes seconds:
+
+```sh
+git apply falsifications/verification.reset_past_the_devices_own_answers_none_for_the_entropy_source.patch
+cargo kani --harness verification::reset_past_the_devices_own_answers_none_for_the_entropy_source --exact
+git apply -R falsifications/verification.reset_past_the_devices_own_answers_none_for_the_entropy_source.patch
+```
+
+A patch's file name gives its harness: drop `.patch` and change the first `.` to `::`. The failing run
+prints `VERIFICATION:- FAILED` and ends with
+`Complete - 0 successfully verified harnesses, 1 failures, 1 total.`, and `cargo kani` exits 1. A
+patch for one of the three slow harnesses can take as long as its proof.
 
 ## BUGS
 
@@ -116,10 +132,6 @@ rustup toolchain install 1.88 --target x86_64-unknown-none
 cargo +1.88 test
 cargo +1.88 build --target x86_64-unknown-none
 ```
-
-Rust 1.88 prints `warning: function domain_end is never used`, which later compilers do not; the
-function has a use, in a compile-time check. Issue
-[#4](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/issues/4) tracks it.
 
 ## License
 
