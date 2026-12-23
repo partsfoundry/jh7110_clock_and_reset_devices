@@ -228,27 +228,33 @@ fn check_reset(device: &Device) {
     assert_eq!(device.reset(index).is_some(), usize::from(index) < resets);
 }
 
-/// `Device::read_clock` answers `Some` exactly below the clock count, and stores nothing.
+/// `Device::read_clock` answers `Ok` exactly below the clock count, refuses the index with
+/// [`Error::IndexOutOfRange`] at or past it, and stores nothing.
 fn check_read_clock(device: &Device) {
     let index: u8 = kani::any();
     let (clocks, _) = own_counts(device);
     let mut windows = windows_for(device);
-    assert_eq!(
-        device.read_clock(&mut windows, index).is_some(),
-        usize::from(index) < clocks
-    );
+    let result = device.read_clock(&mut windows, index);
+    if usize::from(index) < clocks {
+        assert!(result.is_ok());
+    } else {
+        assert_eq!(result, Err(Error::IndexOutOfRange { index }));
+    }
     assert_eq!(windows.stores, 0);
 }
 
-/// `Device::read_reset` answers `Some` exactly below the reset count, and stores nothing.
+/// `Device::read_reset` answers `Ok` exactly below the reset count, refuses the index with
+/// [`Error::IndexOutOfRange`] at or past it, and stores nothing.
 fn check_read_reset(device: &Device) {
     let index: u8 = kani::any();
     let (_, resets) = own_counts(device);
     let mut windows = windows_for(device);
-    assert_eq!(
-        device.read_reset(&mut windows, index).is_some(),
-        usize::from(index) < resets
-    );
+    let result = device.read_reset(&mut windows, index);
+    if usize::from(index) < resets {
+        assert!(result.is_ok());
+    } else {
+        assert_eq!(result, Err(Error::IndexOutOfRange { index }));
+    }
     assert_eq!(windows.stores, 0);
 }
 
@@ -676,7 +682,7 @@ fn a_rate_is_at_or_below_the_request_or_refused_with_no_store() {
                     .is_some_and(|value| value & CLOCK_ENABLE == 0)
             );
         }
-        Err(RateRefusal::NoRatedClock | RateRefusal::NoRateAtOrBelow) => {
+        Err(_) => {
             assert_eq!(windows.stores, 0);
         }
     }
