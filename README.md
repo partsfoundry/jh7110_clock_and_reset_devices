@@ -104,6 +104,19 @@ prints `VERIFICATION:- FAILED` and ends with
 `Complete - 0 successfully verified harnesses, 1 failures, 1 total.`, and `cargo kani` exits 1. A
 patch for one of the three slow harnesses can take as long as its proof.
 
+### Fuzzing
+
+The fuzz target `jh7110_clock_and_reset_devices_operations` drives the table, the lookups,
+`Device::bring_up` and `Device::set_rate` with arbitrary inputs. It needs a nightly toolchain and
+cargo-fuzz (`cargo install --locked cargo-fuzz`). Bound a run with libFuzzer's `-max_total_time`, in
+seconds:
+
+```sh
+cargo +nightly fuzz run jh7110_clock_and_reset_devices_operations -- -max_total_time=60
+```
+
+A crash input lands in `fuzz/artifacts/`, which git ignores, and the run prints its path.
+
 ## BUGS
 
 Each device's plan is a constant, never the device tree's `clocks` and `resets`. Five are

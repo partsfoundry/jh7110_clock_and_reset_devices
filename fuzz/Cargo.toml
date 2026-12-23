@@ -1,0 +1,26 @@
+# The cargo-fuzz target, in a workspace of its own so that `cargo build` and `cargo test` at the
+# root never build it. It needs nightly: `cargo +nightly fuzz run jh7110_clock_and_reset_devices_operations`.
+
+[package]
+name = "jh7110_clock_and_reset_devices-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.jh7110_clock_and_reset_devices]
+path = ".."
+
+[[bin]]
+name = "jh7110_clock_and_reset_devices_operations"
+path = "fuzz_targets/jh7110_clock_and_reset_devices_operations.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
