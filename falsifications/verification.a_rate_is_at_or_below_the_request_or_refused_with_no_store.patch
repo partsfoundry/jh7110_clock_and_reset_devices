@@ -1,8 +1,8 @@
 diff --git a/src/lib.rs b/src/lib.rs
-index a9865df..99c9e37 100644
+index d49a25b..ee42f5e 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -646,9 +646,6 @@ impl Device {
+@@ -647,9 +647,6 @@ impl Device {
                  phase_locked_loop_2_pre_divider_word: phase_locked_loop_2,
              },
          );
