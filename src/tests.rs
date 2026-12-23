@@ -509,6 +509,23 @@ fn a_set_rate_refuses_each_window_and_a_clock_outside_its_domain() {
         Err(Error::ClockOutsideDomain { clock: 9_999 })
     );
     assert!(f.writes().is_empty());
+    // The documented order: no rated clock first, then the system window, then the syscon.
+    let mut f = radon_like();
+    f.held[slot(WindowName::System)] = false;
+    f.held[slot(WindowName::SystemController)] = false;
+    assert_eq!(
+        ethernet().set_rate(&mut f, 50_000_000),
+        Err(Error::NoRatedClock)
+    );
+    assert!(f.writes().is_empty());
+    let mut f = radon_like();
+    f.held[slot(WindowName::System)] = false;
+    f.held[slot(WindowName::SystemController)] = false;
+    assert_eq!(
+        card.set_rate(&mut f, 50_000_000),
+        Err(Error::SystemWindowNotHeld)
+    );
+    assert!(f.writes().is_empty());
 }
 
 #[test]
