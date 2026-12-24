@@ -3,7 +3,7 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
-## Unreleased
+## 0.1.0-pre.1 - 2026-12-24
 
 - First version.
 - Rename the public const `SECOND_ETHERNET_PORT_BRING_UP` to `GMAC1_BRING_UP` and the ordinal test and Kani harness names to the devices they name, for crate-workflows v34's ordinals rule.
@@ -25,9 +25,8 @@ sentence beside it.
 - `Device::bring_up` now returns `Result<Counts, BringUpError>`: `Ok(Counts)` when every clock
   in the plan runs, every reset releases and the walk refuses no step, and otherwise `BringUpError`
   carrying the `Counts`. The walk still runs to its end, so the counts are complete.
-
-## 0.1.0-pre.1 - 2026-12-12
-
+- `Counts::already_up` now also requires that each parent choice already read as selected. Before,
+  a bring-up that changed a parent could report the device as already up.
 - First pre-release, cut so the release workflow is rehearsed end to end before 0.1.0; nothing is published to crates.io.
 
 ## BUGS
