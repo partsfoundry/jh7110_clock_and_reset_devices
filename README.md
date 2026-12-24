@@ -46,14 +46,15 @@ assert_eq!(DEVICES.len(), 8);
 
 Host tests drive every device's walk against arrays that behave as the silicon does. They cover
 clocks before resets across domains, idempotence, an address that names no device and an index past
-the device's own. They also cover no store outside the device's own words, and both set-rate
-refusals. Nothing has run on silicon.
+the device's own. They also cover no store outside the device's own words, and every set-rate
+refusal. Nothing has run on silicon.
 
 Kani proves three properties for every device in the table. A device's walk stores only to that
-device's own words. An index past the device's own clocks or resets answers `None`, and the two
-reads store nothing. A rate is at or below the request, or refused with no store. That is 34
-harnesses: the walk, the rate, and the index lookups, one harness per lookup and per device. Each
-carries a falsification patch under `falsifications/`.
+device's own words. For an index past the device's own clocks or resets, `Device::clock` and
+`Device::reset` answer `None`. `Device::read_clock` and `Device::read_reset` refuse that index with
+an error naming it, and store nothing. A rate is at or below the request, or refused with no store.
+That is 34 harnesses: the walk, the rate, and the index lookups, one harness per lookup and per
+device. Each carries a falsification patch under `falsifications/`.
 
 ## Building and testing
 

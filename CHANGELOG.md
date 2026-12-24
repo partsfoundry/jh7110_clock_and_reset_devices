@@ -7,6 +7,10 @@ sentence beside it.
 
 - First version.
 - Rename the public const `SECOND_ETHERNET_PORT_BRING_UP` to `GMAC1_BRING_UP` and the ordinal test and Kani harness names to the devices they name, for crate-workflows v34's ordinals rule.
+- `Device::set_rate`, `Device::read_clock` and `Device::read_reset` now refuse with one `Error`
+  type in place of `RateRefusal` and `Option`. `Error` implements `Display` and
+  `core::error::Error`, is `#[non_exhaustive]`, and gives each refusal its own variant; the two
+  reads return `Result` with it.
 
 ## 0.1.0-pre.1 - 2026-12-12
 

@@ -411,15 +411,21 @@ fn a_read_reaches_the_devices_own_words_and_nothing_past_them() {
     assert_eq!(d.clock(5), Some((WindowName::AlwaysOn, 5)));
     assert_eq!(d.clock(6), None);
     assert!(ClockWord::from_bits(d.read_clock(&mut f, 5).unwrap()).is_enabled());
-    assert_eq!(d.read_clock(&mut f, 9), None);
+    assert_eq!(
+        d.read_clock(&mut f, 9),
+        Err(Error::IndexOutOfRange { index: 9 })
+    );
     assert_eq!(d.reset(1), Some((WindowName::AlwaysOn, 1)));
-    assert_eq!(d.read_reset(&mut f, 1), Some(true));
-    assert_eq!(d.read_reset(&mut f, 2), None);
+    assert_eq!(d.read_reset(&mut f, 1), Ok(true));
+    assert_eq!(
+        d.read_reset(&mut f, 2),
+        Err(Error::IndexOutOfRange { index: 2 })
+    );
     // Hold line 0 again: line 1's answer, from the same status word, does not move.
     let zero = ALWAYS_ON.reset_bit(ResetId::new(0)).unwrap();
     f.words[slot(WindowName::AlwaysOn)][(zero.assert_offset / 4) as usize] |= zero.mask;
-    assert_eq!(d.read_reset(&mut f, 0), Some(false));
-    assert_eq!(d.read_reset(&mut f, 1), Some(true));
+    assert_eq!(d.read_reset(&mut f, 0), Ok(false));
+    assert_eq!(d.read_reset(&mut f, 1), Ok(true));
 }
 
 /// The SYS words radon's firmware leaves, as the storage bench read them: `bus_root` on PLL2,
@@ -461,17 +467,107 @@ fn a_rate_is_refused_where_no_divider_reaches_it_or_no_rated_clock_exists() {
     // 594 megahertz over 15 is 39.6 megahertz, so 1 megahertz cannot be reached.
     assert_eq!(
         card.set_rate(&mut f, 1_000_000),
-        Err(RateRefusal::NoRateAtOrBelow)
+        Err(Error::NoRateAtOrBelow)
     );
     assert_eq!(
         ethernet().set_rate(&mut f, 50_000_000),
-        Err(RateRefusal::NoRatedClock)
+        Err(Error::NoRatedClock)
     );
     assert!(f.writes().is_empty());
     f.held[slot(WindowName::SystemController)] = false;
     assert_eq!(
         card.set_rate(&mut f, 50_000_000),
-        Err(RateRefusal::NoRatedClock)
+        Err(Error::SystemControllerWindowNotHeld)
+    );
+}
+
+#[test]
+fn a_set_rate_refuses_each_window_and_a_clock_outside_its_domain() {
+    let card = Device::at(0x1602_0000).unwrap();
+    let mut f = radon_like();
+    f.held[slot(WindowName::System)] = false;
+    assert_eq!(
+        card.set_rate(&mut f, 50_000_000),
+        Err(Error::SystemWindowNotHeld)
+    );
+    assert!(f.writes().is_empty());
+    let mut f = radon_like();
+    f.held[slot(WindowName::SystemController)] = false;
+    assert_eq!(
+        card.set_rate(&mut f, 50_000_000),
+        Err(Error::SystemControllerWindowNotHeld)
+    );
+    assert!(f.writes().is_empty());
+    let mut f = radon_like();
+    let outside = Device {
+        base_physical_address: 0,
+        parts: &[],
+        rated_clock: Some(ClockId::new(9_999)),
+    };
+    assert_eq!(
+        outside.set_rate(&mut f, 50_000_000),
+        Err(Error::ClockOutsideDomain { clock: 9_999 })
+    );
+    assert!(f.writes().is_empty());
+    assert_eq!(
+        outside.set_rate(&mut f, 0),
+        Err(Error::ClockOutsideDomain { clock: 9_999 })
+    );
+    assert!(f.writes().is_empty());
+    f.held[slot(WindowName::SystemController)] = false;
+    assert_eq!(
+        outside.set_rate(&mut f, 50_000_000),
+        Err(Error::SystemControllerWindowNotHeld)
+    );
+    assert!(f.writes().is_empty());
+    // The documented order: no rated clock first, then the system window, then the syscon.
+    let mut f = radon_like();
+    f.held[slot(WindowName::System)] = false;
+    f.held[slot(WindowName::SystemController)] = false;
+    assert_eq!(
+        ethernet().set_rate(&mut f, 50_000_000),
+        Err(Error::NoRatedClock)
+    );
+    assert!(f.writes().is_empty());
+    let mut f = radon_like();
+    f.held[slot(WindowName::System)] = false;
+    f.held[slot(WindowName::SystemController)] = false;
+    assert_eq!(
+        card.set_rate(&mut f, 50_000_000),
+        Err(Error::SystemWindowNotHeld)
+    );
+    assert!(f.writes().is_empty());
+}
+
+#[test]
+fn each_refusal_has_its_own_message() {
+    assert_eq!(
+        Error::NoRatedClock.to_string(),
+        "the device has no rated clock"
+    );
+    assert_eq!(
+        Error::SystemWindowNotHeld.to_string(),
+        "the server does not hold the system window"
+    );
+    assert_eq!(
+        Error::SystemControllerWindowNotHeld.to_string(),
+        "the server does not hold the system controller window"
+    );
+    assert_eq!(
+        Error::ClockOutsideDomain { clock: 7 }.to_string(),
+        "clock 7 is past its domain's clocks"
+    );
+    assert_eq!(
+        Error::NoRateAtOrBelow.to_string(),
+        "even the largest divider runs the clock faster than asked"
+    );
+    assert_eq!(
+        Error::IndexOutOfRange { index: 3 }.to_string(),
+        "index 3 is past the device's own clocks or resets"
+    );
+    assert_eq!(
+        Error::ResetOutsideDomain { reset: 5 }.to_string(),
+        "reset 5 is past its domain's resets"
     );
 }
 
@@ -580,10 +676,16 @@ fn a_step_its_domain_rejects_is_counted_refused_and_never_stored() {
     assert_eq!(counts.refused, 3);
     assert_eq!(counts.clocks_in_plan + counts.resets_in_plan, 0);
     assert!(f.writes().is_empty());
-    // The step the domain rejects is still counted as the device's, and reads as nothing.
+    // The step the domain rejects is still counted as the device's, and a read of it is refused by name.
     assert_eq!(bad.clock(0), Some((WindowName::SystemTopGroup, 9_999)));
-    assert_eq!(bad.read_clock(&mut f, 0), None);
-    assert_eq!(bad.read_reset(&mut f, 0), None);
+    assert_eq!(
+        bad.read_clock(&mut f, 0),
+        Err(Error::ClockOutsideDomain { clock: 9_999 })
+    );
+    assert_eq!(
+        bad.read_reset(&mut f, 0),
+        Err(Error::ResetOutsideDomain { reset: 9_999 })
+    );
     assert!(f.log.is_empty());
 }
 

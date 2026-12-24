@@ -1,14 +1,16 @@
+Region: 1 src/lib.rs Device::set_rate sha256:91d7eed21c4f5a2de784ee178450281928b8c6d641360e3d76332e2d3dfbbc68
+
 diff --git a/src/lib.rs b/src/lib.rs
-index a9865df..99c9e37 100644
+index 7344a16..9b2a44f 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -646,9 +646,6 @@ impl Device {
+@@ -765,9 +765,6 @@
                  phase_locked_loop_2_pre_divider_word: phase_locked_loop_2,
              },
          );
 -        if parent_hertz / u64::from(MAXIMUM_SD_CARD_DIVIDER) > most_hertz {
--            return Err(RateRefusal::NoRateAtOrBelow);
+-            return Err(Error::NoRateAtOrBelow);
 -        }
-         let offset = SYSTEM
-             .clock_offset(clock)
-             .map(u64::from)
+         let before = windows.read(WindowName::System, offset);
+         // The divider is at most `MAXIMUM_SD_CARD_DIVIDER`, well inside the 24-bit field, so the
+         // refusal is never taken; it maps to the nearest refusal rather than a panic.
