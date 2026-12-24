@@ -79,9 +79,9 @@ model checker. CI uses version 0.68.0.
 Then run `cargo kani` from the crate's directory: it runs all 34 harnesses and reports
 `34 successfully verified harnesses, 0 failures, 34 total`. A full run takes about 20 minutes. On the
 hosted run at `3aa519c`, `.github/kani-harness-seconds` records the walk at 528 seconds and the first
-Ethernet port's two read lookups at 251 and 244 seconds; every other harness takes 40 seconds or
-less. Allow 11 gigabytes of memory for each of those three. Run one harness with
-`cargo kani --harness <path> --exact`.
+Ethernet port's two read lookups at 251 and 244 seconds; every other harness takes about a minute or
+less. Allow 16 gigabytes of memory for the walk and 12 for each of those two lookups. Run one
+harness with `cargo kani --harness <path> --exact`.
 
 A passing run prints two warnings that look alarming. Expect both:
 
