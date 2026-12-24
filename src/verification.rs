@@ -9,14 +9,13 @@ use jh7110_clock_and_reset::ResetBit;
 const MOST_WORDS: usize = 16;
 
 /// The byte offset of clock `clock` in `window`, or `None` past the window's domain.
-fn clock_word(window: WindowName, clock: u32) -> Option<u64> {
-    let offset = match window {
+fn clock_word(window: WindowName, clock: u32) -> Option<u32> {
+    match window {
         WindowName::SystemTopGroup => SYSTEM_TOP_GROUP.clock_offset(ClockId::new(clock)),
         WindowName::System => SYSTEM.clock_offset(ClockId::new(clock)),
         WindowName::AlwaysOn => ALWAYS_ON.clock_offset(ClockId::new(clock)),
         WindowName::SystemController => None,
-    };
-    offset.map(u64::from)
+    }
 }
 
 /// Reset `reset`'s line in `window`, or `None` past the window's domain.
@@ -32,7 +31,7 @@ fn reset_line(window: WindowName, reset: u32) -> Option<ResetBit> {
 /// **The words `device` may store to**, as [`Device::clock`] and [`Device::reset`] name them: each
 /// clock's word, and each reset's assert word with the mask of the device's own lines in it.
 struct OwnWords {
-    words: [(WindowName, u64, u32); MOST_WORDS],
+    words: [(WindowName, u32, u32); MOST_WORDS],
     count: usize,
 }
 
@@ -52,14 +51,14 @@ impl OwnWords {
         let mut index = 0;
         while let Some((window, reset)) = device.reset(index) {
             if let Some(bit) = reset_line(window, reset) {
-                own.add(window, u64::from(bit.assert_offset), bit.mask);
+                own.add(window, bit.assert_offset, bit.mask);
             }
             index += 1;
         }
         own
     }
 
-    fn add(&mut self, window: WindowName, offset: u64, mask: u32) {
+    fn add(&mut self, window: WindowName, offset: u32, mask: u32) {
         let mut i = 0;
         while i < self.count {
             let (w, o, m) = self.words[i];
@@ -75,7 +74,7 @@ impl OwnWords {
 
     /// The mask of the device's reset lines in the word, or `None` when the word is not the
     /// device's at all. A clock word answers `Some(0)`.
-    fn mask(&self, window: WindowName, offset: u64) -> Option<u32> {
+    fn mask(&self, window: WindowName, offset: u32) -> Option<u32> {
         let mut i = 0;
         while i < self.count {
             let (w, o, m) = self.words[i];
@@ -88,7 +87,7 @@ impl OwnWords {
     }
 
     /// Whether `offset` of `window` is one of the device's reset assert words.
-    fn is_reset_word(&self, window: WindowName, offset: u64) -> bool {
+    fn is_reset_word(&self, window: WindowName, offset: u32) -> bool {
         let mut i = 0;
         while i < self.count {
             let (w, o, m) = self.words[i];
@@ -106,22 +105,22 @@ impl OwnWords {
 /// no bit of it but the device's own lines, against the read just before it.
 struct CheckedWindows {
     own: OwnWords,
-    last_read: Option<(WindowName, u64, u32)>,
+    last_read: Option<(WindowName, u32, u32)>,
     stores: u32,
 }
 
-impl Windows for CheckedWindows {
+impl Registers for CheckedWindows {
     fn is_held(&self, _window: WindowName) -> bool {
         kani::any()
     }
 
-    fn read(&mut self, window: WindowName, offset: u64) -> u32 {
+    fn read(&mut self, window: WindowName, offset: u32) -> u32 {
         let value = kani::any();
         self.last_read = Some((window, offset, value));
         value
     }
 
-    fn write(&mut self, window: WindowName, offset: u64, value: u32) {
+    fn write(&mut self, window: WindowName, offset: u32, value: u32) {
         self.stores += 1;
         let mask = self.own.mask(window, offset);
         assert!(mask.is_some(), "a store outside the device's own words");
@@ -149,7 +148,7 @@ impl Windows for CheckedWindows {
 #[kani::unwind(17)]
 fn a_walk_stores_only_to_the_devices_own_words() {
     // Each device in turn, so the model checker sees one table entry at a time.
-    for device in &DEVICES {
+    for device in DEVICES {
         let mut windows = CheckedWindows {
             own: OwnWords::of(device),
             last_read: None,
@@ -585,7 +584,7 @@ const MOST_RATE_WORDS: usize = 8;
 /// **Windows that keep what is stored**, every word starting as any value, and count the stores:
 /// a word read twice answers the same, and a word read after a store answers the store.
 struct RememberingWindows {
-    words: [(WindowName, u64, u32); MOST_RATE_WORDS],
+    words: [(WindowName, u32, u32); MOST_RATE_WORDS],
     count: usize,
     held: [bool; 4],
     stores: u32,
@@ -603,7 +602,7 @@ impl RememberingWindows {
         }
     }
 
-    fn find(&self, window: WindowName, offset: u64) -> Option<usize> {
+    fn find(&self, window: WindowName, offset: u32) -> Option<usize> {
         let mut i = 0;
         while i < self.count {
             if self.words[i].0 == window && self.words[i].1 == offset {
@@ -624,12 +623,12 @@ fn held_index(window: WindowName) -> usize {
     }
 }
 
-impl Windows for RememberingWindows {
+impl Registers for RememberingWindows {
     fn is_held(&self, window: WindowName) -> bool {
         self.held[held_index(window)]
     }
 
-    fn read(&mut self, window: WindowName, offset: u64) -> u32 {
+    fn read(&mut self, window: WindowName, offset: u32) -> u32 {
         assert!(self.is_held(window), "a read of a window not held");
         if let Some(i) = self.find(window, offset) {
             return self.words[i].2;
@@ -640,7 +639,7 @@ impl Windows for RememberingWindows {
         value
     }
 
-    fn write(&mut self, window: WindowName, offset: u64, value: u32) {
+    fn write(&mut self, window: WindowName, offset: u32, value: u32) {
         assert!(self.is_held(window), "a store to a window not held");
         assert!(window == WindowName::System, "a rate stored outside SYS");
         self.stores += 1;
@@ -672,8 +671,8 @@ fn a_rate_is_at_or_below_the_request_or_refused_with_no_store() {
     let mut windows = RememberingWindows::new();
     match device.set_rate(&mut windows, most_hertz) {
         Ok(rate) => {
-            assert!(rate.hertz <= most_hertz);
-            assert_eq!(rate.after & CLOCK_ENABLE, rate.before & CLOCK_ENABLE);
+            assert!(rate.hertz() <= most_hertz);
+            assert_eq!(rate.after() & CLOCK_ENABLE, rate.before() & CLOCK_ENABLE);
             assert_eq!(windows.stores, 2);
             // The clock is gated while the divider moves.
             assert!(

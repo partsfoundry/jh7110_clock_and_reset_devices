@@ -7,7 +7,7 @@
 
 Which StarFive JH7110 clocks and resets each device needs, and the walk that brings one device up.
 The table finds a device by the physical address its own registers start at. The crate is `no_std`,
-with no unsafe code and no pointer: every read and store goes through a `Windows` the caller
+with no unsafe code and no pointer: every read and store goes through a `Registers` the caller
 implements.
 
 It covers eight devices:
@@ -127,7 +127,7 @@ Each device's plan is a constant, never the device tree's `clocks` and `resets`.
 crate's, numbered from Linux's binding headers.
 
 `Device::set_rate` reads a PLL2 pre-divider of zero as 1, as `jh7110_clock_and_reset` does, and does
-not refuse it. `Rate::parent_hertz` then assumes a divider of 1.
+not refuse it. `Rate::parent_hertz()` then assumes a divider of 1.
 
 ## How it differs from the Linux device drivers
 
