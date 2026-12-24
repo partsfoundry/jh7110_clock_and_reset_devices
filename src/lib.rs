@@ -60,6 +60,12 @@ struct ReadmeExample;
 ///     refused: 0,
 /// };
 /// ```
+///
+/// ```compile_fail,E0639
+/// let _ = jh7110_clock_and_reset_devices::BringUpError {
+///     counts: jh7110_clock_and_reset_devices::Counts::default(),
+/// };
+/// ```
 #[cfg(doctest)]
 struct NonExhaustiveExamples;
 
@@ -797,9 +803,8 @@ impl Device {
     /// walk goes on to the next. Idempotent. The caller has checked [`Device::is_served_by`].
     ///
     /// Returns `Ok(counts)` when the finished walk left every clock in the plan running, every
-    /// reset in the plan released and no step refused; otherwise [`BringUpError`] carrying the
-    /// counts of the whole walk. The walk does not read a selected parent back, so `Ok` does not
-    /// vouch for one.
+    /// reset in the plan released and no step refused. The walk does not read a selected parent
+    /// back, so `Ok` does not vouch for one.
     ///
     /// # Errors
     ///
