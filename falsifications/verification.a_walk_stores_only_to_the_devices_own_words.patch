@@ -1,8 +1,10 @@
+Region: 1 src/lib.rs Through::write sha256:59dc923ad78d9b4b86de4ecf5ada0b3e38b0cb812e67e8594f724003007cc69f
+
 diff --git a/src/lib.rs b/src/lib.rs
 index a9865df..ce0aa66 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -299,7 +299,7 @@ impl<W: Windows + ?Sized> RegisterAccess<AlwaysOn> for Through<'_, W> {
+@@ -299,7 +299,7 @@
          self.0.read(WindowName::AlwaysOn, u64::from(offset))
      }
      fn write(&mut self, offset: u32, value: u32) {

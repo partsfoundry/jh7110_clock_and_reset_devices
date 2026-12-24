@@ -24,7 +24,7 @@ struct ReadmeExample;
 
 use jh7110_clock_and_reset::{
     ALWAYS_ON, AlwaysOn, BringUpError, CLOCK_ENABLE, ClockId, ClockWord, Domain, ENTROPY_BRING_UP,
-    Error, GMAC0_BRING_UP, Gmac0BringUp, Gmac0Step, InterIntegratedCircuitClockWords,
+    GMAC0_BRING_UP, Gmac0BringUp, Gmac0Step, InterIntegratedCircuitClockWords,
     MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, RegisterAccess, ResetId,
     SD_IO_BRING_UP, SYSTEM, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
     SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, SYSTEM_CLOCK_BUS_ROOT,
@@ -437,9 +437,9 @@ impl Counts {
     fn count(&mut self, kind: Kind, taken: Result<bool, BringUpError>, up_before: &mut bool) {
         let refused = matches!(
             taken.as_ref().map_err(BringUpError::error),
-            Err(Error::ClockOutsideDomain { .. }
-                | Error::ResetOutsideDomain { .. }
-                | Error::ParentTooWide { .. })
+            Err(jh7110_clock_and_reset::Error::ClockOutsideDomain { .. }
+                | jh7110_clock_and_reset::Error::ResetOutsideDomain { .. }
+                | jh7110_clock_and_reset::Error::ParentTooWide { .. })
         );
         if refused {
             self.refused += 1;
@@ -460,15 +460,91 @@ impl Counts {
     }
 }
 
-/// Why [`Device::set_rate`] changed nothing.
+/// **Why a device operation refused**: [`Device::set_rate`], [`Device::read_clock`] or
+/// [`Device::read_reset`].
+///
+/// Name: provisional. Considered `RateRefusal`, which named only a rate and did not end `Error`,
+/// and `RateError`, which left the reads outside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RateRefusal {
-    /// The device has no rated clock, the server holds no syscon to compute one from, or
-    /// a clock of the rate chain is outside its domain.
+#[non_exhaustive]
+pub enum Error {
+    /// The device has no rated clock.
     NoRatedClock,
+    /// The server does not hold the system window, [`WindowName::System`].
+    ///
+    /// Name: provisional. Considered `WindowNotHeld { window }`, which did not give the two
+    /// window causes separate variants.
+    SystemWindowNotHeld,
+    /// The server does not hold the system controller window, [`WindowName::SystemController`].
+    ///
+    /// Name: provisional. Considered `SysconWindowNotHeld`; [`WindowName::SystemController`] is
+    /// the window's own name in this crate.
+    SystemControllerWindowNotHeld,
+    /// A clock of the device's plan or its rate chain is past its domain's clocks.
+    ///
+    /// Name: provisional. Mirrors `jh7110_clock_and_reset::Error::ClockOutsideDomain`.
+    #[non_exhaustive]
+    ClockOutsideDomain {
+        /// The clock's number in its domain.
+        ///
+        /// Name: provisional. Mirrors the dependency's field name.
+        clock: u32,
+    },
     /// Even the largest divider runs the clock faster than asked.
     NoRateAtOrBelow,
+    /// The index is at or past the device's own clocks or resets.
+    ///
+    /// Name: provisional. Considered separate clock and reset variants and
+    /// `IndexPastTheDevicesOwn`.
+    #[non_exhaustive]
+    IndexOutOfRange {
+        /// The index asked for.
+        ///
+        /// Name: provisional. The argument's own name.
+        index: u8,
+    },
+    /// A reset of the device's plan is past its domain's resets.
+    ///
+    /// Name: provisional. Mirrors `jh7110_clock_and_reset::Error::ResetOutsideDomain`.
+    #[non_exhaustive]
+    ResetOutsideDomain {
+        /// The reset's number in its domain.
+        ///
+        /// Name: provisional. Mirrors the dependency's field name.
+        reset: u32,
+    },
 }
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NoRatedClock => formatter.write_str("the device has no rated clock"),
+            Self::SystemWindowNotHeld => {
+                formatter.write_str("the server does not hold the system window")
+            }
+            Self::SystemControllerWindowNotHeld => {
+                formatter.write_str("the server does not hold the system controller window")
+            }
+            Self::ClockOutsideDomain { clock } => {
+                write!(formatter, "clock {clock} is past its domain's clocks")
+            }
+            Self::NoRateAtOrBelow => {
+                formatter.write_str("even the largest divider runs the clock faster than asked")
+            }
+            Self::IndexOutOfRange { index } => {
+                write!(
+                    formatter,
+                    "index {index} is past the device's own clocks or resets"
+                )
+            }
+            Self::ResetOutsideDomain { reset } => {
+                write!(formatter, "reset {reset} is past its domain's resets")
+            }
+        }
+    }
+}
+
+impl core::error::Error for Error {}
 
 /// What [`Device::set_rate`] did: the clock's word before and after, and the rates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -583,19 +659,52 @@ impl Device {
         counts
     }
 
-    /// **The `index`th clock's raw word**, or `None` beyond the device's own clocks.
-    pub fn read_clock(&self, windows: &mut impl Windows, index: u8) -> Option<u32> {
-        let step = self.nth_step(index, |kind| matches!(kind, Kind::EnableClock(_)))?;
-        Some(windows.read(step.window(), u64::from(step.clock_offset()?)))
+    /// **The `index`th clock's raw word**, read from the window that holds it.
+    ///
+    /// The caller has checked [`Device::is_served_by`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::IndexOutOfRange`] when `index` is at or past the device's own clocks, and
+    /// [`Error::ClockOutsideDomain`] when the clock identifier its plan names is past its domain's
+    /// clocks; neither reads the window.
+    pub fn read_clock(&self, windows: &mut impl Windows, index: u8) -> Result<u32, Error> {
+        let step = self
+            .nth_step(index, |kind| matches!(kind, Kind::EnableClock(_)))
+            .ok_or(Error::IndexOutOfRange { index })?;
+        let Kind::EnableClock(clock) = step.kind() else {
+            // `nth_step` answers only a step its predicate accepted.
+            return Err(Error::IndexOutOfRange { index });
+        };
+        let offset = step
+            .clock_offset()
+            .ok_or(Error::ClockOutsideDomain { clock })?;
+        Ok(windows.read(step.window(), u64::from(offset)))
     }
 
-    /// **Whether the `index`th reset is released**, read from its own status bit alone, or `None`
-    /// beyond the device's own resets. The other 31 lines of the status word belong to other
-    /// devices, so nothing of them leaves this function.
-    pub fn read_reset(&self, windows: &mut impl Windows, index: u8) -> Option<bool> {
-        let step = self.nth_step(index, |kind| matches!(kind, Kind::DeassertReset(_)))?;
-        let (status_offset, mask) = step.reset_status()?;
-        Some(is_deasserted(
+    /// **Whether the `index`th reset is released**, read from its own status bit alone. The other
+    /// 31 lines of the status word belong to other devices, so nothing of them leaves this
+    /// function.
+    ///
+    /// The caller has checked [`Device::is_served_by`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::IndexOutOfRange`] when `index` is at or past the device's own resets, and
+    /// [`Error::ResetOutsideDomain`] when the reset identifier its plan names is past its domain's
+    /// resets; neither reads the window.
+    pub fn read_reset(&self, windows: &mut impl Windows, index: u8) -> Result<bool, Error> {
+        let step = self
+            .nth_step(index, |kind| matches!(kind, Kind::DeassertReset(_)))
+            .ok_or(Error::IndexOutOfRange { index })?;
+        let Kind::DeassertReset(reset) = step.kind() else {
+            // `nth_step` answers only a step its predicate accepted.
+            return Err(Error::IndexOutOfRange { index });
+        };
+        let (status_offset, mask) = step
+            .reset_status()
+            .ok_or(Error::ResetOutsideDomain { reset })?;
+        Ok(is_deasserted(
             windows.read(step.window(), u64::from(status_offset)),
             mask,
         ))
@@ -608,21 +717,31 @@ impl Device {
     ///
     /// # Errors
     ///
-    /// [`RateRefusal`] says why nothing was stored.
-    pub fn set_rate(
-        &self,
-        windows: &mut impl Windows,
-        most_hertz: u64,
-    ) -> Result<Rate, RateRefusal> {
-        let clock = self.rated_clock.ok_or(RateRefusal::NoRatedClock)?;
-        if !windows.is_held(WindowName::System) || !windows.is_held(WindowName::SystemController) {
-            return Err(RateRefusal::NoRatedClock);
+    /// [`Error::NoRatedClock`], [`Error::SystemWindowNotHeld`],
+    /// [`Error::SystemControllerWindowNotHeld`], [`Error::ClockOutsideDomain`] and
+    /// [`Error::NoRateAtOrBelow`], checked in that order.
+    pub fn set_rate(&self, windows: &mut impl Windows, most_hertz: u64) -> Result<Rate, Error> {
+        let clock = self.rated_clock.ok_or(Error::NoRatedClock)?;
+        if !windows.is_held(WindowName::System) {
+            return Err(Error::SystemWindowNotHeld);
         }
+        if !windows.is_held(WindowName::SystemController) {
+            return Err(Error::SystemControllerWindowNotHeld);
+        }
+        let offset = u64::from(
+            SYSTEM
+                .clock_offset(clock)
+                .ok_or(Error::ClockOutsideDomain {
+                    clock: clock.index(),
+                })?,
+        );
         let mut system = |clock| {
             SYSTEM
                 .clock_offset(clock)
                 .map(|offset| windows.read(WindowName::System, u64::from(offset)))
-                .ok_or(RateRefusal::NoRatedClock)
+                .ok_or(Error::ClockOutsideDomain {
+                    clock: clock.index(),
+                })
         };
         let bus_root = system(SYSTEM_CLOCK_BUS_ROOT)?;
         let configuration_0 = system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0)?;
@@ -648,18 +767,14 @@ impl Device {
             },
         );
         if parent_hertz / u64::from(MAXIMUM_SD_CARD_DIVIDER) > most_hertz {
-            return Err(RateRefusal::NoRateAtOrBelow);
+            return Err(Error::NoRateAtOrBelow);
         }
-        let offset = SYSTEM
-            .clock_offset(clock)
-            .map(u64::from)
-            .ok_or(RateRefusal::NoRatedClock)?;
         let before = windows.read(WindowName::System, offset);
         // The divider is at most `MAXIMUM_SD_CARD_DIVIDER`, well inside the 24-bit field, so the
         // refusal is never taken; it maps to the nearest refusal rather than a panic.
         let gated = ClockWord::from_bits(before & !CLOCK_ENABLE)
             .with_divider(sd_card_divider_for(parent_hertz, most_hertz))
-            .map_err(|_| RateRefusal::NoRateAtOrBelow)?
+            .map_err(|_| Error::NoRateAtOrBelow)?
             .to_bits();
         windows.write(WindowName::System, offset, gated);
         windows.write(WindowName::System, offset, gated | (before & CLOCK_ENABLE));

@@ -228,27 +228,33 @@ fn check_reset(device: &Device) {
     assert_eq!(device.reset(index).is_some(), usize::from(index) < resets);
 }
 
-/// `Device::read_clock` answers `Some` exactly below the clock count, and stores nothing.
+/// `Device::read_clock` answers `Ok` exactly below the clock count, refuses the index with
+/// [`Error::IndexOutOfRange`] at or past it, and stores nothing.
 fn check_read_clock(device: &Device) {
     let index: u8 = kani::any();
     let (clocks, _) = own_counts(device);
     let mut windows = windows_for(device);
-    assert_eq!(
-        device.read_clock(&mut windows, index).is_some(),
-        usize::from(index) < clocks
-    );
+    let result = device.read_clock(&mut windows, index);
+    if usize::from(index) < clocks {
+        assert!(result.is_ok());
+    } else {
+        assert_eq!(result, Err(Error::IndexOutOfRange { index }));
+    }
     assert_eq!(windows.stores, 0);
 }
 
-/// `Device::read_reset` answers `Some` exactly below the reset count, and stores nothing.
+/// `Device::read_reset` answers `Ok` exactly below the reset count, refuses the index with
+/// [`Error::IndexOutOfRange`] at or past it, and stores nothing.
 fn check_read_reset(device: &Device) {
     let index: u8 = kani::any();
     let (_, resets) = own_counts(device);
     let mut windows = windows_for(device);
-    assert_eq!(
-        device.read_reset(&mut windows, index).is_some(),
-        usize::from(index) < resets
-    );
+    let result = device.read_reset(&mut windows, index);
+    if usize::from(index) < resets {
+        assert!(result.is_ok());
+    } else {
+        assert_eq!(result, Err(Error::IndexOutOfRange { index }));
+    }
     assert_eq!(windows.stores, 0);
 }
 
@@ -412,163 +418,163 @@ fn reset_past_the_devices_own_answers_none_for_the_audio_direct_memory_access() 
     check_reset(&DEVICES[7]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_entropy_source.patch`
+/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_is_refused_for_the_entropy_source.patch`
 ///
 /// `Device::read_clock` on `DEVICES[0]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_clock_past_the_devices_own_answers_none_for_the_entropy_source() {
+fn read_clock_past_the_devices_own_is_refused_for_the_entropy_source() {
     check_read_clock(&DEVICES[0]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_first_ethernet_port.patch`
+/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_is_refused_for_the_first_ethernet_port.patch`
 ///
 /// `Device::read_clock` on `DEVICES[1]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_clock_past_the_devices_own_answers_none_for_the_first_ethernet_port() {
+fn read_clock_past_the_devices_own_is_refused_for_the_first_ethernet_port() {
     check_read_clock(&DEVICES[1]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port.patch`
+/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_is_refused_for_the_gmac1_ethernet_port.patch`
 ///
 /// `Device::read_clock` on `DEVICES[2]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_clock_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port() {
+fn read_clock_past_the_devices_own_is_refused_for_the_gmac1_ethernet_port() {
     check_read_clock(&DEVICES[2]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_first_sd_card_controller.patch`
+/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_is_refused_for_the_first_sd_card_controller.patch`
 ///
 /// `Device::read_clock` on `DEVICES[3]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_clock_past_the_devices_own_answers_none_for_the_first_sd_card_controller() {
+fn read_clock_past_the_devices_own_is_refused_for_the_first_sd_card_controller() {
     check_read_clock(&DEVICES[3]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller.patch`
+/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_is_refused_for_the_sd_io_1_sd_card_controller.patch`
 ///
 /// `Device::read_clock` on `DEVICES[4]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_clock_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller() {
+fn read_clock_past_the_devices_own_is_refused_for_the_sd_io_1_sd_card_controller() {
     check_read_clock(&DEVICES[4]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_power_management_chip_bus.patch`
+/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_is_refused_for_the_power_management_chip_bus.patch`
 ///
 /// `Device::read_clock` on `DEVICES[5]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_clock_past_the_devices_own_answers_none_for_the_power_management_chip_bus() {
+fn read_clock_past_the_devices_own_is_refused_for_the_power_management_chip_bus() {
     check_read_clock(&DEVICES[5]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_pulse_width_modulation_audio.patch`
+/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_is_refused_for_the_pulse_width_modulation_audio.patch`
 ///
 /// `Device::read_clock` on `DEVICES[6]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_clock_past_the_devices_own_answers_none_for_the_pulse_width_modulation_audio() {
+fn read_clock_past_the_devices_own_is_refused_for_the_pulse_width_modulation_audio() {
     check_read_clock(&DEVICES[6]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_answers_none_for_the_audio_direct_memory_access.patch`
+/// Falsification: replayable `falsifications/verification.read_clock_past_the_devices_own_is_refused_for_the_audio_direct_memory_access.patch`
 ///
 /// `Device::read_clock` on `DEVICES[7]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_clock_past_the_devices_own_answers_none_for_the_audio_direct_memory_access() {
+fn read_clock_past_the_devices_own_is_refused_for_the_audio_direct_memory_access() {
     check_read_clock(&DEVICES[7]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_entropy_source.patch`
+/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_is_refused_for_the_entropy_source.patch`
 ///
 /// `Device::read_reset` on `DEVICES[0]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_reset_past_the_devices_own_answers_none_for_the_entropy_source() {
+fn read_reset_past_the_devices_own_is_refused_for_the_entropy_source() {
     check_read_reset(&DEVICES[0]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_first_ethernet_port.patch`
+/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_is_refused_for_the_first_ethernet_port.patch`
 ///
 /// `Device::read_reset` on `DEVICES[1]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_reset_past_the_devices_own_answers_none_for_the_first_ethernet_port() {
+fn read_reset_past_the_devices_own_is_refused_for_the_first_ethernet_port() {
     check_read_reset(&DEVICES[1]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port.patch`
+/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_is_refused_for_the_gmac1_ethernet_port.patch`
 ///
 /// `Device::read_reset` on `DEVICES[2]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_reset_past_the_devices_own_answers_none_for_the_gmac1_ethernet_port() {
+fn read_reset_past_the_devices_own_is_refused_for_the_gmac1_ethernet_port() {
     check_read_reset(&DEVICES[2]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_first_sd_card_controller.patch`
+/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_is_refused_for_the_first_sd_card_controller.patch`
 ///
 /// `Device::read_reset` on `DEVICES[3]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_reset_past_the_devices_own_answers_none_for_the_first_sd_card_controller() {
+fn read_reset_past_the_devices_own_is_refused_for_the_first_sd_card_controller() {
     check_read_reset(&DEVICES[3]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller.patch`
+/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_is_refused_for_the_sd_io_1_sd_card_controller.patch`
 ///
 /// `Device::read_reset` on `DEVICES[4]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_reset_past_the_devices_own_answers_none_for_the_sd_io_1_sd_card_controller() {
+fn read_reset_past_the_devices_own_is_refused_for_the_sd_io_1_sd_card_controller() {
     check_read_reset(&DEVICES[4]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_power_management_chip_bus.patch`
+/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_is_refused_for_the_power_management_chip_bus.patch`
 ///
 /// `Device::read_reset` on `DEVICES[5]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_reset_past_the_devices_own_answers_none_for_the_power_management_chip_bus() {
+fn read_reset_past_the_devices_own_is_refused_for_the_power_management_chip_bus() {
     check_read_reset(&DEVICES[5]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_pulse_width_modulation_audio.patch`
+/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_is_refused_for_the_pulse_width_modulation_audio.patch`
 ///
 /// `Device::read_reset` on `DEVICES[6]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_reset_past_the_devices_own_answers_none_for_the_pulse_width_modulation_audio() {
+fn read_reset_past_the_devices_own_is_refused_for_the_pulse_width_modulation_audio() {
     check_read_reset(&DEVICES[6]);
 }
 
-/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_answers_none_for_the_audio_direct_memory_access.patch`
+/// Falsification: replayable `falsifications/verification.read_reset_past_the_devices_own_is_refused_for_the_audio_direct_memory_access.patch`
 ///
 /// `Device::read_reset` on `DEVICES[7]` for any index; the 32 index harnesses (four lookups, eight
 /// devices) together cover every device and every lookup, one at a time so each proof stays small.
 #[kani::proof]
 #[kani::unwind(17)]
-fn read_reset_past_the_devices_own_answers_none_for_the_audio_direct_memory_access() {
+fn read_reset_past_the_devices_own_is_refused_for_the_audio_direct_memory_access() {
     check_read_reset(&DEVICES[7]);
 }
 
@@ -676,7 +682,7 @@ fn a_rate_is_at_or_below_the_request_or_refused_with_no_store() {
                     .is_some_and(|value| value & CLOCK_ENABLE == 0)
             );
         }
-        Err(RateRefusal::NoRatedClock | RateRefusal::NoRateAtOrBelow) => {
+        Err(_) => {
             assert_eq!(windows.stores, 0);
         }
     }
