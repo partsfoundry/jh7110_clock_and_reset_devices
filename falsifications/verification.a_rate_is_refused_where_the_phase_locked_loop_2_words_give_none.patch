@@ -4,7 +4,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 13cf672..27cd29d 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -812,9 +812,6 @@
+@@ -821,9 +821,6 @@
              if (word & PHASE_LOCKED_LOOP_2_DACPD == 0) != (word & PHASE_LOCKED_LOOP_2_DSMPD == 0) {
                  return Err(Error::PhaseLockedLoop2ModeInvalid { word });
              }
