@@ -772,7 +772,8 @@ impl Device {
     /// [`Error::SystemControllerWindowNotHeld`], [`Error::ClockOutsideDomain`],
     /// [`Error::PhaseLockedLoop2ModeInvalid`], [`Error::PhaseLockedLoop2FeedbackDividerZero`] and
     /// [`Error::NoRateAtOrBelow`], checked in that order. The two PLL2 refusals arise only when
-    /// `bus_root` selects PLL2. No refusal stores anything.
+    /// `bus_root` selects PLL2. A PLL2 pre-divider of zero is not refused: it is read as 1. No
+    /// refusal stores anything.
     pub fn set_rate(&self, windows: &mut impl Windows, most_hertz: u64) -> Result<Rate, Error> {
         let clock = self.rated_clock.ok_or(Error::NoRatedClock)?;
         if !windows.is_held(WindowName::System) {

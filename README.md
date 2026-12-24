@@ -126,6 +126,9 @@ Each device's plan is a constant, never the device tree's `clocks` and `resets`.
 `jh7110_clock_and_reset`'s. Those of `gmac1`, the audio converter and the DMA engine are this
 crate's, numbered from Linux's binding headers.
 
+`Device::set_rate` reads a PLL2 pre-divider of zero as 1, as `jh7110_clock_and_reset` does, and does
+not refuse it. `Rate::parent_hertz` then assumes a divider of 1.
+
 ## How it differs from the Linux device drivers
 
 The closest crate on crates.io is `jh7110_clock_and_reset` 0.1.1, which this crate depends on. It
