@@ -3,7 +3,7 @@ Region: 1 src/lib.rs Through::write sha256:ad1be80ae1513717a2dc24562f12c0b1a691f
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -369,4 +369,4 @@
+@@ -375,4 +375,4 @@
      fn write(&mut self, offset: u32, value: u32) {
 -        self.0.write(WindowName::AlwaysOn, offset, value);
 +        self.0.write(WindowName::System, offset, value);

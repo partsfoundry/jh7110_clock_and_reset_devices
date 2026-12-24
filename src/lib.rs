@@ -60,7 +60,7 @@ struct ReadmeExample;
 ///     refused: 0,
 /// };
 /// ```
-///
+
 /// ```compile_fail,E0639
 /// let _ = jh7110_clock_and_reset_devices::BringUpError {
 ///     counts: jh7110_clock_and_reset_devices::Counts::default(),
