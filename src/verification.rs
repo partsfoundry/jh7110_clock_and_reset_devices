@@ -687,3 +687,58 @@ fn a_rate_is_at_or_below_the_request_or_refused_with_no_store() {
         }
     }
 }
+
+/// Falsification: replayable `falsifications/verification.a_rate_is_refused_where_the_phase_locked_loop_2_words_give_none.patch`
+///
+/// **For every device in the table, every requested rate and every word the windows start with,
+/// [`Device::set_rate`] refuses with the PLL2 fault's own variant and word exactly when `bus_root`
+/// selects PLL2 and the syscon's word at `0x2c` has one, and a refusal stores nothing.** The bit
+/// positions are written here as literals, so a wrong constant in the crate fails the proof.
+#[kani::proof]
+#[kani::unwind(9)]
+fn a_rate_is_refused_where_the_phase_locked_loop_2_words_give_none() {
+    let device_index: usize = kani::any();
+    kani::assume(device_index < DEVICES.len());
+    let device = &DEVICES[device_index];
+    let most_hertz: u64 = kani::any();
+    let mut windows = RememberingWindows::new();
+    let result = device.set_rate(&mut windows, most_hertz);
+
+    let bus_root = clock_word(WindowName::System, SYSTEM_CLOCK_BUS_ROOT.index())
+        .and_then(|offset| windows.find(WindowName::System, offset))
+        .map(|i| windows.words[i].2);
+    let word = windows
+        .find(WindowName::SystemController, 0x2c)
+        .map(|i| windows.words[i].2);
+    let fault = match (bus_root, word) {
+        (Some(bus_root), Some(word)) if bus_root & (1 << 24) != 0 => {
+            if (word >> 15) & 1 != (word >> 16) & 1 {
+                Some(Error::PhaseLockedLoop2ModeInvalid { word })
+            } else if (word >> 17) & 0xfff == 0 {
+                Some(Error::PhaseLockedLoop2FeedbackDividerZero { word })
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    match fault {
+        Some(fault) => assert_eq!(result, Err(fault)),
+        None => assert!(!matches!(
+            result,
+            Err(Error::PhaseLockedLoop2ModeInvalid { .. }
+                | Error::PhaseLockedLoop2FeedbackDividerZero { .. })
+        )),
+    }
+    if result.is_err() {
+        assert_eq!(windows.stores, 0);
+    }
+    kani::cover!(matches!(
+        result,
+        Err(Error::PhaseLockedLoop2ModeInvalid { .. })
+    ));
+    kani::cover!(matches!(
+        result,
+        Err(Error::PhaseLockedLoop2FeedbackDividerZero { .. })
+    ));
+}

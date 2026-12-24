@@ -1,0 +1,16 @@
+Region: 1 src/lib.rs Device::set_rate sha256:56710ac32e14cf0d98bfb1e4855a314d16e90ad95024bc81df1e45c859b3a20d
+
+diff --git a/src/lib.rs b/src/lib.rs
+index 13cf672..27cd29d 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -812,9 +812,6 @@
+             if (word & PHASE_LOCKED_LOOP_2_DACPD == 0) != (word & PHASE_LOCKED_LOOP_2_DSMPD == 0) {
+                 return Err(Error::PhaseLockedLoop2ModeInvalid { word });
+             }
+-            if word & PHASE_LOCKED_LOOP_2_FEEDBACK_DIVIDER_MASK == 0 {
+-                return Err(Error::PhaseLockedLoop2FeedbackDividerZero { word });
+-            }
+         }
+         let parent_hertz = advanced_extensible_interface_configuration_0_hertz(
+             &InterIntegratedCircuitClockWords {

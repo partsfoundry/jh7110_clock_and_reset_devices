@@ -49,12 +49,14 @@ clocks before resets across domains, idempotence, an address that names no devic
 the device's own. They also cover no store outside the device's own words, and every set-rate
 refusal. Nothing has run on silicon.
 
-Kani proves three properties for every device in the table. A device's walk stores only to that
+Kani proves four properties for every device in the table. A device's walk stores only to that
 device's own words. For an index past the device's own clocks or resets, `Device::clock` and
 `Device::reset` answer `None`. `Device::read_clock` and `Device::read_reset` refuse that index with
 an error naming it, and store nothing. A rate is at or below the request, or refused with no store.
-That is 34 harnesses: the walk, the rate, and the index lookups, one harness per lookup and per
-device. Each carries a falsification patch under `falsifications/`.
+A rate is refused, with no store, when `bus_root` selects PLL2 and the PLL2 words name no valid mode
+or a feedback divider of zero. That is 35 harnesses: the walk, the rate, the PLL2 refusals, and the
+index lookups, one harness per lookup and per device. Each carries a falsification patch under
+`falsifications/`.
 
 ## Building and testing
 
@@ -76,8 +78,8 @@ already present. To install it, once and with network access, run
 `cargo install --locked kani-verifier --version 0.68.0`, then `cargo kani setup`, which downloads a
 model checker. CI uses version 0.68.0.
 
-Then run `cargo kani` from the crate's directory: it runs all 34 harnesses and reports
-`34 successfully verified harnesses, 0 failures, 34 total`. The slowest, the first Ethernet port's
+Then run `cargo kani` from the crate's directory: it runs all 35 harnesses and reports
+`35 successfully verified harnesses, 0 failures, 35 total`. The slowest, the first Ethernet port's
 two read lookups, take about 7.5 minutes and about 11 gigabytes of memory each; the rest finish in under a
 minute. `cargo kani --harness <path> --exact` runs one.
 
