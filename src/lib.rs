@@ -628,7 +628,8 @@ impl Device {
 
     /// **Bring the device up**: every clock step of every part first (each parent choice where the
     /// plan puts it, before its clock's enable), then every reset, each polled at most
-    /// `poll_limit` times. Each step goes through `jh7110_clock_and_reset`'s own walk, one step at a
+    /// `poll_limit.max(1)` times (a `poll_limit` of zero polls once). Each step goes through
+    /// `jh7110_clock_and_reset`'s own walk, one step at a
     /// time, so a step that fails is counted and the walk goes on to the next. Idempotent. The
     /// caller has checked [`Device::is_served_by`].
     pub fn bring_up(&self, windows: &mut impl Windows, poll_limit: u32) -> Counts {
