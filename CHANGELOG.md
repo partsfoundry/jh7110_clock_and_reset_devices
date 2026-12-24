@@ -15,10 +15,10 @@ sentence beside it.
   loop (PLL) 2 and the syscon's PLL2 words name no valid mode (`Error::PhaseLockedLoop2ModeInvalid`)
   or a feedback divider of zero (`Error::PhaseLockedLoop2FeedbackDividerZero`). Before, it worked
   the divider out from a default rate, so a faster PLL2 ran the card clock above the request.
-- The trait `Windows` is now `Registers`, with the same three methods, and every register offset is
-  a `u32`: in `read` and `write`, and in `USED_WINDOW_BYTES`. The trait documentation now states the
-  contract an implementation and its caller keep: each access is one 32-bit access in call order,
-  and the caller holds the windows alone for each `Device` call.
+- The trait `Windows` is now `Registers`, with the same three methods. Every register offset is a
+  `u32`, in `read`, in `write` and in `USED_WINDOW_BYTES`. The trait documentation now states a
+  contract. Each access is one 32-bit access in call order. The caller holds the windows alone for
+  each `Device` call.
 
 ## 0.1.0-pre.1 - 2026-12-12
 
