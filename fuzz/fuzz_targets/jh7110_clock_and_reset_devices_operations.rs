@@ -162,7 +162,18 @@ fuzz_target!(|data: &[u8]| {
 
     if device.is_served_by(&windows) {
         let poll_limit = u32::from(input.byte() % 8);
-        let counts = device.bring_up(&mut windows, poll_limit);
+        let result = device.bring_up(&mut windows, poll_limit);
+        let counts = match &result {
+            Ok(counts) => *counts,
+            Err(error) => error.counts,
+        };
+        assert_eq!(
+            result.is_ok(),
+            counts.refused == 0
+                && counts.clocks_running == counts.clocks_in_plan
+                && counts.resets_released == counts.resets_in_plan,
+            "bring_up's Result disagrees with its Counts"
+        );
         assert_eq!(counts.refused, 0, "a table step was refused");
         // A store stays in these windows, so an enable stored to the clock's own word reads back.
         assert_eq!(counts.clocks_running, counts.clocks_in_plan);

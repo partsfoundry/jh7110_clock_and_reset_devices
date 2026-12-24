@@ -156,7 +156,7 @@ fn a_walk_stores_only_to_the_devices_own_words() {
         };
         let poll_limit: u32 = kani::any();
         kani::assume(poll_limit <= 2);
-        device.bring_up(&mut windows, poll_limit);
+        let _ = device.bring_up(&mut windows, poll_limit);
         assert!(windows.stores > 0);
     }
 }

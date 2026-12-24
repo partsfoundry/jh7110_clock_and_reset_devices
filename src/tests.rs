@@ -164,7 +164,9 @@ fn every_badge_names_one_device_and_zero_names_none() {
 #[test]
 fn every_plan_names_only_identifiers_its_domain_has() {
     for d in DEVICES {
-        let counts = d.bring_up(&mut Fake::new(), 1);
+        let counts = d
+            .bring_up(&mut Fake::new(), 1)
+            .expect("every table device comes up");
         assert_eq!(counts.refused, 0, "{d:?}");
     }
 }
@@ -172,7 +174,9 @@ fn every_plan_names_only_identifiers_its_domain_has() {
 #[test]
 fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
     let mut f = Fake::new();
-    let counts = ethernet().bring_up(&mut f, 4);
+    let counts = ethernet()
+        .bring_up(&mut f, 4)
+        .expect("the first Ethernet port comes up");
     assert_eq!(
         counts,
         Counts {
@@ -217,7 +221,7 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
 fn the_gmac1_ethernet_port_comes_up_in_the_system_window_alone() {
     let gmac1 = Device::at(0x1604_0000).unwrap();
     let mut f = Fake::new();
-    let counts = gmac1.bring_up(&mut f, 4);
+    let counts = gmac1.bring_up(&mut f, 4).expect("gmac1 comes up");
     assert_eq!(
         counts,
         Counts {
@@ -257,7 +261,7 @@ fn the_gmac1_ethernet_port_comes_up_in_the_system_window_alone() {
 fn no_reset_is_released_before_every_clock_is_enabled() {
     for d in DEVICES {
         let mut f = Fake::new();
-        d.bring_up(&mut f, 1);
+        d.bring_up(&mut f, 1).expect("every table device comes up");
         let writes = f.writes();
         let first_reset = writes.iter().position(|&(w, o, _)| {
             let r = domain(w).unwrap();
@@ -275,7 +279,9 @@ fn no_reset_is_released_before_every_clock_is_enabled() {
 #[test]
 fn a_parent_is_chosen_while_its_clock_is_still_gated() {
     let mut f = Fake::new();
-    ethernet().bring_up(&mut f, 1);
+    ethernet()
+        .bring_up(&mut f, 1)
+        .expect("the first Ethernet port comes up");
     let transmit = ETHERNET_TRANSMIT_CLOCK * 4;
     let stores: Vec<u32> = f
         .writes()
@@ -294,7 +300,9 @@ fn a_parent_is_chosen_while_its_clock_is_still_gated() {
 #[test]
 fn a_reset_store_keeps_the_other_31_lines_of_its_word() {
     let mut f = Fake::new();
-    entropy_source().bring_up(&mut f, 1);
+    entropy_source()
+        .bring_up(&mut f, 1)
+        .expect("the entropy source comes up");
     let bit = SYSTEM_TOP_GROUP.reset_bit(ResetId::new(3)).unwrap();
     assert_eq!(
         f.word(WindowName::SystemTopGroup, bit.assert_offset),
@@ -305,10 +313,14 @@ fn a_reset_store_keeps_the_other_31_lines_of_its_word() {
 #[test]
 fn a_repeated_bring_up_says_already_up_and_changes_nothing() {
     let mut f = Fake::new();
-    let first = entropy_source().bring_up(&mut f, 1);
+    let first = entropy_source()
+        .bring_up(&mut f, 1)
+        .expect("the entropy source comes up");
     assert!(!first.already_up);
     let words = f.words;
-    let repeated = entropy_source().bring_up(&mut f, 1);
+    let repeated = entropy_source()
+        .bring_up(&mut f, 1)
+        .expect("the entropy source comes up");
     assert!(repeated.already_up);
     assert_eq!(f.words, words);
     assert_eq!(
@@ -324,7 +336,7 @@ fn a_repeated_bring_up_says_already_up_and_changes_nothing() {
 fn one_device_never_touches_another_devices_bits() {
     for d in DEVICES {
         let mut f = Fake::new();
-        d.bring_up(&mut f, 1);
+        d.bring_up(&mut f, 1).expect("every table device comes up");
         let mine: Vec<(WindowName, u32)> = (0..).map_while(|i| d.clock(i)).collect();
         for (w, o, v) in f.writes() {
             let domain = domain(w).unwrap();
@@ -353,7 +365,10 @@ fn one_device_never_touches_another_devices_bits() {
 fn a_dead_window_reads_as_clocks_not_running_and_resets_held() {
     let mut f = Fake::new();
     f.dead[slot(WindowName::SystemTopGroup)] = true;
-    let counts = entropy_source().bring_up(&mut f, 3);
+    let counts = entropy_source()
+        .bring_up(&mut f, 3)
+        .expect_err("a dead window leaves the device down")
+        .counts;
     assert_eq!((counts.clocks_in_plan, counts.clocks_running), (2, 0));
     assert_eq!((counts.resets_in_plan, counts.resets_released), (1, 0));
     // The poll bound held: three status reads for the one reset, after the one before the write.
@@ -370,7 +385,10 @@ fn a_dead_window_reads_as_clocks_not_running_and_resets_held() {
 fn a_stuck_reset_is_counted_held() {
     let mut f = Fake::new();
     f.stuck[slot(WindowName::AlwaysOn)] = ALWAYS_ON.reset_bit(ResetId::new(1)).unwrap().mask;
-    let counts = ethernet().bring_up(&mut f, 2);
+    let counts = ethernet()
+        .bring_up(&mut f, 2)
+        .expect_err("a stuck reset leaves the device down")
+        .counts;
     assert_eq!((counts.resets_in_plan, counts.resets_released), (2, 1));
     assert_eq!(counts.clocks_running, 6);
 }
@@ -379,7 +397,10 @@ fn a_stuck_reset_is_counted_held() {
 fn the_audio_converter_and_its_engine_come_up_whole() {
     for (base, clocks, resets) in [(0x100b_0000, 2, 1), (0x1605_0000, 2, 2)] {
         let mut f = Fake::new();
-        let counts = Device::at(base).unwrap().bring_up(&mut f, 4);
+        let counts = Device::at(base)
+            .unwrap()
+            .bring_up(&mut f, 4)
+            .expect("the audio devices come up");
         assert_eq!(counts.clocks_in_plan, clocks);
         assert_eq!(counts.clocks_running, clocks);
         assert_eq!(counts.resets_in_plan, resets);
@@ -400,7 +421,8 @@ fn a_device_is_served_only_where_every_window_it_draws_on_is_held() {
 fn a_read_reaches_the_devices_own_words_and_nothing_past_them() {
     let mut f = Fake::new();
     let d = ethernet();
-    d.bring_up(&mut f, 1);
+    d.bring_up(&mut f, 1)
+        .expect("the first Ethernet port comes up");
     assert_eq!(d.clock(0), Some((WindowName::System, 108)));
     assert_eq!(d.clock(5), Some((WindowName::AlwaysOn, 5)));
     assert_eq!(d.clock(6), None);
@@ -572,6 +594,13 @@ fn each_refusal_has_its_own_message() {
         Error::ResetOutsideDomain { reset: 5 }.to_string(),
         "reset 5 is past its domain's resets"
     );
+    assert_eq!(
+        BringUpError {
+            counts: Counts::default(),
+        }
+        .to_string(),
+        "the device did not come up"
+    );
 }
 
 #[test]
@@ -601,15 +630,27 @@ fn a_device_is_already_up_only_when_its_clocks_and_its_resets_both_were() {
     // Clocks gated, reset released.
     let mut f = Fake::new();
     released_entropy_reset(&mut f);
-    assert!(!entropy_source().bring_up(&mut f, 1).already_up);
+    assert!(
+        !entropy_source()
+            .bring_up(&mut f, 1)
+            .expect("the entropy source comes up")
+            .already_up
+    );
     // Clocks running, reset held.
     let mut f = Fake::new();
-    entropy_source().bring_up(&mut f, 1);
+    entropy_source()
+        .bring_up(&mut f, 1)
+        .expect("the entropy source comes up");
     let bit = SYSTEM_TOP_GROUP
         .reset_bit(ResetId::new(entropy_source().reset(0).unwrap().1))
         .unwrap();
     f.words[slot(WindowName::SystemTopGroup)][(bit.assert_offset / 4) as usize] |= bit.mask;
-    assert!(!entropy_source().bring_up(&mut f, 1).already_up);
+    assert!(
+        !entropy_source()
+            .bring_up(&mut f, 1)
+            .expect("the entropy source comes up")
+            .already_up
+    );
 }
 
 /// The TRNG's first clock and its reset, as `jh7110_clock_and_reset` numbers them in the STG domain.
@@ -631,6 +672,23 @@ const REJECTED: &[Part] = &[Part::SystemTopGroup(Plan::new(&[
     },
     Step::DeassertReset(ResetId::new(9_999)),
 ]))];
+
+#[test]
+fn a_clock_that_does_not_run_leaves_the_device_down() {
+    let clock_alone = Device {
+        base_physical_address: 0,
+        parts: CLOCK_ALONE,
+        rated_clock: None,
+    };
+    let mut f = Fake::new();
+    f.dead[slot(WindowName::SystemTopGroup)] = true;
+    let counts = clock_alone
+        .bring_up(&mut f, 1)
+        .expect_err("a clock that does not run leaves the device down")
+        .counts;
+    assert_eq!((counts.clocks_in_plan, counts.clocks_running), (1, 0));
+    assert_eq!((counts.resets_in_plan, counts.refused), (0, 0));
+}
 
 #[test]
 fn a_plan_of_clocks_alone_or_resets_alone_can_be_already_up_and_an_empty_one_cannot() {
@@ -660,11 +718,23 @@ fn a_plan_of_clocks_alone_or_resets_alone_can_be_already_up_and_an_empty_one_can
         (WindowName::SystemTopGroup, ENTROPY_RESET)
     );
     let mut f = Fake::new();
-    clocks_alone.bring_up(&mut f, 1);
-    assert!(clocks_alone.bring_up(&mut f, 1).already_up);
+    clocks_alone
+        .bring_up(&mut f, 1)
+        .expect("a clock alone comes up");
+    assert!(
+        clocks_alone
+            .bring_up(&mut f, 1)
+            .expect("a clock alone comes up")
+            .already_up
+    );
     released_entropy_reset(&mut f);
-    assert!(resets_alone.bring_up(&mut f, 1).already_up);
-    assert!(!nothing.bring_up(&mut f, 1).already_up);
+    assert!(
+        resets_alone
+            .bring_up(&mut f, 1)
+            .expect("a reset alone comes up")
+            .already_up
+    );
+    assert_eq!(nothing.bring_up(&mut f, 1), Ok(Counts::default()));
 }
 
 #[test]
@@ -675,7 +745,10 @@ fn a_step_its_domain_rejects_is_counted_refused_and_never_stored() {
         rated_clock: None,
     };
     let mut f = Fake::new();
-    let counts = bad.bring_up(&mut f, 1);
+    let counts = bad
+        .bring_up(&mut f, 1)
+        .expect_err("a rejected step leaves the device down")
+        .counts;
     assert_eq!(counts.refused, 3);
     assert_eq!(counts.clocks_in_plan + counts.resets_in_plan, 0);
     assert!(f.writes().is_empty());
@@ -704,7 +777,11 @@ fn a_parent_wider_than_the_multiplexer_field_is_counted_refused_and_never_stored
         rated_clock: None,
     };
     let mut f = Fake::new();
-    assert_eq!(bad.bring_up(&mut f, 1).refused, 1);
+    let counts = bad
+        .bring_up(&mut f, 1)
+        .expect_err("a parent too wide leaves the device down")
+        .counts;
+    assert_eq!(counts.refused, 1);
     assert!(f.writes().is_empty());
 }
 
