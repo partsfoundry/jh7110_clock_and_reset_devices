@@ -4,7 +4,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 index 7344a16..9b2a44f 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -765,9 +765,6 @@
+@@ -828,9 +828,6 @@
                  phase_locked_loop_2_pre_divider_word: phase_locked_loop_2,
              },
          );
