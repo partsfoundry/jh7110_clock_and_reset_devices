@@ -13,8 +13,8 @@ const ETHERNET_TRANSMIT_PARENT: u32 = 1;
 /// What one store or read touched, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Access {
-    Read(WindowName, u64),
-    Write(WindowName, u64, u32),
+    Read(WindowName, u32),
+    Write(WindowName, u32, u32),
 }
 
 /// Four windows of one page each, and every access in order.
@@ -81,12 +81,12 @@ impl Fake {
         f
     }
 
-    fn word(&self, w: WindowName, offset: u64) -> u32 {
+    fn word(&self, w: WindowName, offset: u32) -> u32 {
         self.words[slot(w)][(offset / 4) as usize]
     }
 
     /// Every write, without the reads.
-    fn writes(&self) -> Vec<(WindowName, u64, u32)> {
+    fn writes(&self) -> Vec<(WindowName, u32, u32)> {
         self.log
             .iter()
             .filter_map(|a| match *a {
@@ -97,12 +97,12 @@ impl Fake {
     }
 }
 
-impl Windows for Fake {
+impl Registers for Fake {
     fn is_held(&self, window: WindowName) -> bool {
         self.held[slot(window)]
     }
 
-    fn read(&mut self, window: WindowName, offset: u64) -> u32 {
+    fn read(&mut self, window: WindowName, offset: u32) -> u32 {
         assert!(self.is_held(window), "read of a window not held");
         assert!(offset < USED_WINDOW_BYTES && offset.is_multiple_of(4));
         self.log.push(Access::Read(window, offset));
@@ -111,14 +111,11 @@ impl Windows for Fake {
         }
         // A status word reads as the complement of its assert word, less the stuck bits.
         if let Some(d) = domain(window) {
-            let words = 4 * d.reset_count().div_ceil(32) as u64;
-            if (u64::from(d.reset_status_offset())..u64::from(d.reset_status_offset()) + words)
-                .contains(&offset)
-            {
+            let words = 4 * d.reset_count().div_ceil(32);
+            if (d.reset_status_offset()..d.reset_status_offset() + words).contains(&offset) {
                 let assert = self.word(
                     window,
-                    offset - u64::from(d.reset_status_offset())
-                        + u64::from(d.reset_assert_offset()),
+                    offset - d.reset_status_offset() + d.reset_assert_offset(),
                 );
                 return !assert & !self.stuck[slot(window)];
             }
@@ -126,7 +123,7 @@ impl Windows for Fake {
         self.word(window, offset)
     }
 
-    fn write(&mut self, window: WindowName, offset: u64, value: u32) {
+    fn write(&mut self, window: WindowName, offset: u32, value: u32) {
         assert!(self.is_held(window), "write to a window not held");
         assert_ne!(
             window,
@@ -190,7 +187,7 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
     // SYS 108, 111, 109, then the parent of AON 5, then AON 3, 2, 5, then AON resets 0 and 1.
     let clocks: Vec<_> = f.writes().into_iter().map(|(w, o, _)| (w, o)).collect();
     use WindowName::{AlwaysOn, System};
-    let r0 = u64::from(ALWAYS_ON.reset_bit(ResetId::new(0)).unwrap().assert_offset);
+    let r0 = ALWAYS_ON.reset_bit(ResetId::new(0)).unwrap().assert_offset;
     assert_eq!(
         clocks,
         [
@@ -205,7 +202,7 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
             (AlwaysOn, r0),
         ]
     );
-    let transmit = f.word(AlwaysOn, u64::from(ETHERNET_TRANSMIT_CLOCK) * 4);
+    let transmit = f.word(AlwaysOn, ETHERNET_TRANSMIT_CLOCK * 4);
     assert_eq!(
         (transmit & CLOCK_MULTIPLEXER_MASK) >> 24,
         ETHERNET_TRANSMIT_PARENT
@@ -237,8 +234,8 @@ fn the_gmac1_ethernet_port_comes_up_in_the_system_window_alone() {
     assert_eq!(reset.mask, 1 << 2, "reset 66 is bit 2 of its word");
     let writes = f.writes();
     assert!(writes.iter().all(|&(w, _, _)| w == System));
-    let offsets: Vec<u64> = writes.iter().map(|&(_, o, _)| o).collect();
-    let r = u64::from(reset.assert_offset);
+    let offsets: Vec<u32> = writes.iter().map(|&(_, o, _)| o).collect();
+    let r = reset.assert_offset;
     assert_eq!(
         offsets,
         [107 * 4, 102 * 4, 105 * 4, 98 * 4, 97 * 4, 105 * 4, r, r]
@@ -264,11 +261,11 @@ fn no_reset_is_released_before_every_clock_is_enabled() {
         let writes = f.writes();
         let first_reset = writes.iter().position(|&(w, o, _)| {
             let r = domain(w).unwrap();
-            o >= u64::from(r.reset_assert_offset()) && o < u64::from(r.reset_assert_offset()) + 16
+            o >= r.reset_assert_offset() && o < r.reset_assert_offset() + 16
         });
         let last_clock = writes
             .iter()
-            .rposition(|&(w, o, _)| o < 4 * u64::from(domain(w).unwrap().clock_count()));
+            .rposition(|&(w, o, _)| o < 4 * domain(w).unwrap().clock_count());
         if let (Some(reset), Some(clock)) = (first_reset, last_clock) {
             assert!(clock < reset, "{d:?}: a reset before a clock");
         }
@@ -279,7 +276,7 @@ fn no_reset_is_released_before_every_clock_is_enabled() {
 fn a_parent_is_chosen_while_its_clock_is_still_gated() {
     let mut f = Fake::new();
     ethernet().bring_up(&mut f, 1);
-    let transmit = u64::from(ETHERNET_TRANSMIT_CLOCK) * 4;
+    let transmit = ETHERNET_TRANSMIT_CLOCK * 4;
     let stores: Vec<u32> = f
         .writes()
         .into_iter()
@@ -300,7 +297,7 @@ fn a_reset_store_keeps_the_other_31_lines_of_its_word() {
     entropy_source().bring_up(&mut f, 1);
     let bit = SYSTEM_TOP_GROUP.reset_bit(ResetId::new(3)).unwrap();
     assert_eq!(
-        f.word(WindowName::SystemTopGroup, u64::from(bit.assert_offset)),
+        f.word(WindowName::SystemTopGroup, bit.assert_offset),
         !bit.mask
     );
 }
@@ -331,18 +328,15 @@ fn one_device_never_touches_another_devices_bits() {
         let mine: Vec<(WindowName, u32)> = (0..).map_while(|i| d.clock(i)).collect();
         for (w, o, v) in f.writes() {
             let domain = domain(w).unwrap();
-            if o < 4 * u64::from(domain.clock_count()) {
-                assert!(
-                    mine.contains(&(w, (o / 4) as u32)),
-                    "{d:?} wrote clock word {o:#x}"
-                );
+            if o < 4 * domain.clock_count() {
+                assert!(mine.contains(&(w, o / 4)), "{d:?} wrote clock word {o:#x}");
             } else {
                 // A reset word: only this device's own bits may change.
                 let mask: u32 = (0..)
                     .map_while(|i| d.reset(i))
                     .filter(|&(rw, _)| rw == w)
                     .filter_map(|(_, r)| domain.reset_bit(ResetId::new(r)))
-                    .filter(|b| u64::from(b.assert_offset) == o)
+                    .filter(|b| b.assert_offset == o)
                     .map(|b| b.mask)
                     .fold(0, |a, m| a | m);
                 assert_eq!(
@@ -367,7 +361,7 @@ fn a_dead_window_reads_as_clocks_not_running_and_resets_held() {
     let polls = f
         .log
         .iter()
-        .filter(|a| **a == Access::Read(WindowName::SystemTopGroup, u64::from(bit.status_offset)))
+        .filter(|a| **a == Access::Read(WindowName::SystemTopGroup, bit.status_offset))
         .count();
     assert_eq!(polls, 1 + 3);
 }

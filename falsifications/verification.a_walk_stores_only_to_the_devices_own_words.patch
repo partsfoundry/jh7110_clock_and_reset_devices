@@ -1,15 +1,11 @@
-Region: 1 src/lib.rs Through::write sha256:59dc923ad78d9b4b86de4ecf5ada0b3e38b0cb812e67e8594f724003007cc69f
+Region: 1 src/lib.rs Through::write sha256:ad1be80ae1513717a2dc24562f12c0b1a691f36bdc9fef27f82842cd099966aa
 
 diff --git a/src/lib.rs b/src/lib.rs
-index a9865df..ce0aa66 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -314,7 +314,7 @@
-         self.0.read(WindowName::AlwaysOn, u64::from(offset))
-     }
+@@ -325,4 +325,4 @@
      fn write(&mut self, offset: u32, value: u32) {
--        self.0.write(WindowName::AlwaysOn, u64::from(offset), value);
-+        self.0.write(WindowName::System, u64::from(offset), value);
+-        self.0.write(WindowName::AlwaysOn, offset, value);
++        self.0.write(WindowName::System, offset, value);
      }
  }
- 
