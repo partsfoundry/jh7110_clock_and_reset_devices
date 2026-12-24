@@ -162,7 +162,7 @@ pub trait Registers {
     fn is_held(&self, window: WindowName) -> bool;
     /// The word at byte `offset` of `window`, below [`USED_WINDOW_BYTES`] and 4-aligned.
     fn read(&mut self, window: WindowName, offset: u32) -> u32;
-    /// Store `value` at byte `offset` of `window`. Never called for the syscon.
+    /// Store `value` at byte `offset` of `window`, below [`USED_WINDOW_BYTES`] and 4-aligned. Never called for the syscon.
     fn write(&mut self, window: WindowName, offset: u32, value: u32);
 }
 
