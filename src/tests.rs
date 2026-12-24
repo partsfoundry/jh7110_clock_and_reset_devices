@@ -562,6 +562,14 @@ fn each_refusal_has_its_own_message() {
         "even the largest divider runs the clock faster than asked"
     );
     assert_eq!(
+        Error::PhaseLockedLoop2ModeInvalid { word: 0x8000 }.to_string(),
+        "the syscon word 0x00008000 names no valid PLL2 mode"
+    );
+    assert_eq!(
+        Error::PhaseLockedLoop2FeedbackDividerZero { word: 0x0001_8000 }.to_string(),
+        "the syscon word 0x00018000 has a PLL2 feedback divider of zero"
+    );
+    assert_eq!(
         Error::IndexOutOfRange { index: 3 }.to_string(),
         "index 3 is past the device's own clocks or resets"
     );
@@ -713,4 +721,69 @@ fn a_rate_exactly_the_slowest_divider_reaches_is_served() {
     let rate = card.set_rate(&mut f, 39_600_000).unwrap();
     assert_eq!(rate.hertz, 39_600_000);
     assert_eq!(ClockWord::from_bits(rate.after).divider(), 15);
+}
+
+/// [`radon_like`] with `word` as the syscon's word at `0x2c`.
+fn radon_like_with_phase_locked_loop_2(word: u32) -> Fake {
+    let mut f = radon_like();
+    f.words[slot(WindowName::SystemController)][0x2c / 4] = word;
+    f
+}
+
+#[test]
+fn a_rate_is_refused_where_the_phase_locked_loop_2_words_give_none() {
+    const DACPD: u32 = 1 << 15;
+    const DSMPD: u32 = 1 << 16;
+    let card = Device::at(0x1602_0000).unwrap();
+    let mode = |word| Error::PhaseLockedLoop2ModeInvalid { word };
+    let divider = |word| Error::PhaseLockedLoop2FeedbackDividerZero { word };
+    let cases = [
+        (DACPD | 99 << 17, mode(DACPD | 99 << 17)),
+        (DSMPD | 99 << 17, mode(DSMPD | 99 << 17)),
+        // Both faults: the mode answers first.
+        (DACPD, mode(DACPD)),
+        (DACPD | DSMPD, divider(DACPD | DSMPD)),
+        (0, divider(0)),
+    ];
+    for (word, refusal) in cases {
+        let mut f = radon_like_with_phase_locked_loop_2(word);
+        assert_eq!(card.set_rate(&mut f, 50_000_000), Err(refusal));
+        assert!(f.writes().is_empty());
+    }
+    // Both refusals come before `NoRateAtOrBelow`.
+    for (word, refusal) in [cases[0], cases[3]] {
+        let mut f = radon_like_with_phase_locked_loop_2(word);
+        assert_eq!(card.set_rate(&mut f, 0), Err(refusal));
+        assert!(f.writes().is_empty());
+    }
+    // The edges of the divider field.
+    for word in [DACPD | DSMPD | 1 << 17, DACPD | DSMPD | 0x800 << 17] {
+        let mut f = radon_like_with_phase_locked_loop_2(word);
+        assert!(!matches!(
+            card.set_rate(&mut f, 50_000_000),
+            Err(Error::PhaseLockedLoop2ModeInvalid { .. }
+                | Error::PhaseLockedLoop2FeedbackDividerZero { .. })
+        ));
+    }
+}
+
+#[test]
+fn a_rate_from_the_oscillator_ignores_the_phase_locked_loop_2_words() {
+    let card = Device::at(0x1602_0000).unwrap();
+    for word in [1 << 15, 0] {
+        let mut f = radon_like_with_phase_locked_loop_2(word);
+        f.words[slot(WindowName::System)][SYSTEM_CLOCK_BUS_ROOT.index() as usize] = 0;
+        let rate = card.set_rate(&mut f, 50_000_000).unwrap();
+        assert_eq!(rate.parent_hertz, 12_000_000);
+        assert_eq!(rate.hertz, 12_000_000);
+        assert_eq!(f.writes().len(), 2);
+    }
+}
+
+#[test]
+fn a_rate_is_served_from_phase_locked_loop_2_in_fractional_mode() {
+    let card = Device::at(0x1602_0000).unwrap();
+    let mut f = radon_like_with_phase_locked_loop_2(99 << 17);
+    let rate = card.set_rate(&mut f, 50_000_000).unwrap();
+    assert_eq!(rate.parent_hertz, 594_000_000);
 }

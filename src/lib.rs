@@ -86,6 +86,21 @@ const _: () = {
     assert!(PHASE_LOCKED_LOOP_2_WORDS[2] + 4 <= USED_WINDOW_BYTES);
 };
 
+/// The bit of the `bus_root` word that selects PLL2 over the oscillator.
+const BUS_ROOT_SELECTS_PHASE_LOCKED_LOOP_2: u32 = 1 << 24;
+/// `DACPD` (`PLLDACPD_MASK`, OpenBSD `stfclock.c`) in the syscon's word at `0x2c`: set in integer
+/// mode and clear in fractional mode. OpenBSD, FreeBSD and Linux do not expand the name.
+#[doc(alias = "PLLDACPD_MASK")]
+const PHASE_LOCKED_LOOP_2_DACPD: u32 = 1 << 15;
+/// `DSMPD` (`PLLDSMPD_MASK`, OpenBSD `stfclock.c`) in the syscon's word at `0x2c`: set in integer
+/// mode and clear in fractional mode. OpenBSD, FreeBSD and Linux do not expand the name.
+#[doc(alias = "PLLDSMPD_MASK")]
+const PHASE_LOCKED_LOOP_2_DSMPD: u32 = 1 << 16;
+/// `FBDIV` (`PLLFBDIV_MASK`, OpenBSD `stfclock.c`): the feedback divider in the syscon's word at
+/// `0x2c`.
+#[doc(alias = "PLLFBDIV_MASK")]
+const PHASE_LOCKED_LOOP_2_FEEDBACK_DIVIDER_MASK: u32 = 0xfff << 17;
+
 /// **The windows a server holds**, one word at a time. A host test implements it over arrays; the
 /// server over its mapped pages.
 pub trait Windows {
@@ -490,6 +505,30 @@ pub enum Error {
         /// Name: provisional. Mirrors the dependency's field name.
         clock: u32,
     },
+    /// `bus_root` selects PLL2 and `DACPD` and `DSMPD` differ in the syscon word `word`, which
+    /// names neither integer nor fractional mode. Nothing is stored.
+    ///
+    /// Name: provisional. Considered `PhaseLockedLoop2RateUnknown`, one variant for both causes,
+    /// which would not say which fault the word has.
+    #[non_exhaustive]
+    PhaseLockedLoop2ModeInvalid {
+        /// The syscon's word at `0x2c`, as read.
+        ///
+        /// Name: provisional.
+        word: u32,
+    },
+    /// `bus_root` selects PLL2 and `FBDIV` is zero in the syscon word `word`, whose `DACPD` and
+    /// `DSMPD` agree. Nothing is stored.
+    ///
+    /// Name: provisional. Considered `PhaseLockedLoop2RateUnknown`, one variant for both causes,
+    /// which would not say which fault the word has.
+    #[non_exhaustive]
+    PhaseLockedLoop2FeedbackDividerZero {
+        /// The syscon's word at `0x2c`, as read.
+        ///
+        /// Name: provisional.
+        word: u32,
+    },
     /// Even the largest divider runs the clock faster than asked.
     NoRateAtOrBelow,
     /// The index is at or past the device's own clocks or resets.
@@ -527,6 +566,18 @@ impl core::fmt::Display for Error {
             }
             Self::ClockOutsideDomain { clock } => {
                 write!(formatter, "clock {clock} is past its domain's clocks")
+            }
+            Self::PhaseLockedLoop2ModeInvalid { word } => {
+                write!(
+                    formatter,
+                    "the syscon word {word:#010x} names no valid PLL2 mode"
+                )
+            }
+            Self::PhaseLockedLoop2FeedbackDividerZero { word } => {
+                write!(
+                    formatter,
+                    "the syscon word {word:#010x} has a PLL2 feedback divider of zero"
+                )
             }
             Self::NoRateAtOrBelow => {
                 formatter.write_str("even the largest divider runs the clock faster than asked")
@@ -718,8 +769,11 @@ impl Device {
     /// # Errors
     ///
     /// [`Error::NoRatedClock`], [`Error::SystemWindowNotHeld`],
-    /// [`Error::SystemControllerWindowNotHeld`], [`Error::ClockOutsideDomain`] and
-    /// [`Error::NoRateAtOrBelow`], checked in that order.
+    /// [`Error::SystemControllerWindowNotHeld`], [`Error::ClockOutsideDomain`],
+    /// [`Error::PhaseLockedLoop2ModeInvalid`], [`Error::PhaseLockedLoop2FeedbackDividerZero`] and
+    /// [`Error::NoRateAtOrBelow`], checked in that order. The two PLL2 refusals arise only when
+    /// `bus_root` selects PLL2. A PLL2 pre-divider of zero is not refused: it is read as 1. No
+    /// refusal stores anything.
     pub fn set_rate(&self, windows: &mut impl Windows, most_hertz: u64) -> Result<Rate, Error> {
         let clock = self.rated_clock.ok_or(Error::NoRatedClock)?;
         if !windows.is_held(WindowName::System) {
@@ -754,6 +808,16 @@ impl Device {
             phase_locked_loop_1,
             phase_locked_loop_2,
         ] = PHASE_LOCKED_LOOP_2_WORDS.map(|o| windows.read(WindowName::SystemController, o));
+        // With either fault the dependency answers its default rate, a guess that a faster PLL2 breaks.
+        if bus_root & BUS_ROOT_SELECTS_PHASE_LOCKED_LOOP_2 != 0 {
+            let word = phase_locked_loop_0;
+            if (word & PHASE_LOCKED_LOOP_2_DACPD == 0) != (word & PHASE_LOCKED_LOOP_2_DSMPD == 0) {
+                return Err(Error::PhaseLockedLoop2ModeInvalid { word });
+            }
+            if word & PHASE_LOCKED_LOOP_2_FEEDBACK_DIVIDER_MASK == 0 {
+                return Err(Error::PhaseLockedLoop2FeedbackDividerZero { word });
+            }
+        }
         let parent_hertz = advanced_extensible_interface_configuration_0_hertz(
             &InterIntegratedCircuitClockWords {
                 bus_root,

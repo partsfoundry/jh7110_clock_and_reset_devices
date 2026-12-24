@@ -49,12 +49,14 @@ clocks before resets across domains, idempotence, an address that names no devic
 the device's own. They also cover no store outside the device's own words, and every set-rate
 refusal. Nothing has run on silicon.
 
-Kani proves three properties for every device in the table. A device's walk stores only to that
+Kani proves four properties for every device in the table. A device's walk stores only to that
 device's own words. For an index past the device's own clocks or resets, `Device::clock` and
 `Device::reset` answer `None`. `Device::read_clock` and `Device::read_reset` refuse that index with
 an error naming it, and store nothing. A rate is at or below the request, or refused with no store.
-That is 34 harnesses: the walk, the rate, and the index lookups, one harness per lookup and per
-device. Each carries a falsification patch under `falsifications/`.
+A rate is refused, with no store, when `bus_root` selects PLL2 and the PLL2 words name no valid mode
+or a feedback divider of zero. That is 35 harnesses: the walk, the rate, the PLL2 refusals, and the
+index lookups, one harness per lookup and per device. Each carries a falsification patch under
+`falsifications/`.
 
 ## Building and testing
 
@@ -76,8 +78,8 @@ already present. To install it, once and with network access, run
 `cargo install --locked kani-verifier --version 0.68.0`, then `cargo kani setup`, which downloads a
 model checker. CI uses version 0.68.0.
 
-Then run `cargo kani` from the crate's directory: it runs all 34 harnesses and reports
-`34 successfully verified harnesses, 0 failures, 34 total`. A full run takes about 20 minutes. On the
+Then run `cargo kani` from the crate's directory: it runs all 35 harnesses and reports
+`35 successfully verified harnesses, 0 failures, 35 total`. A full run takes about 20 minutes. On the
 hosted run at `3aa519c`, `.github/kani-harness-seconds` records the walk at 528 seconds and the first
 Ethernet port's two read lookups at 251 and 244 seconds; every other harness takes about a minute or
 less. Allow 16 gigabytes of memory for the walk and 12 for each of those two lookups. Run one
@@ -123,6 +125,9 @@ A crash input lands in `fuzz/artifacts/`, which git ignores, and the run prints 
 Each device's plan is a constant, never the device tree's `clocks` and `resets`. Five are
 `jh7110_clock_and_reset`'s. Those of `gmac1`, the audio converter and the DMA engine are this
 crate's, numbered from Linux's binding headers.
+
+`Device::set_rate` reads a PLL2 pre-divider of zero as 1, as `jh7110_clock_and_reset` does, and does
+not refuse it. `Rate::parent_hertz` then assumes a divider of 1.
 
 ## How it differs from the Linux device drivers
 

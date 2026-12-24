@@ -11,6 +11,10 @@ sentence beside it.
   type in place of `RateRefusal` and `Option`. `Error` implements `Display` and
   `core::error::Error`, is `#[non_exhaustive]`, and gives each refusal its own variant; the two
   reads return `Result` with it.
+- `Device::set_rate` now refuses a rate, and stores nothing, when `bus_root` selects phase-locked
+  loop (PLL) 2 and the syscon's PLL2 words name no valid mode (`Error::PhaseLockedLoop2ModeInvalid`)
+  or a feedback divider of zero (`Error::PhaseLockedLoop2FeedbackDividerZero`). Before, it worked
+  the divider out from a default rate, so a faster PLL2 ran the card clock above the request.
 
 ## 0.1.0-pre.1 - 2026-12-12
 
