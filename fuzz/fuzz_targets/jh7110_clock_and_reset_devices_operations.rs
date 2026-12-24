@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use jh7110_clock_and_reset_devices::{
-    DEVICES, Device, RateRefusal, USED_WINDOW_BYTES, WindowName, Windows,
+    DEVICES, Device, Error, USED_WINDOW_BYTES, WindowName, Windows,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -147,12 +147,12 @@ fuzz_target!(|data: &[u8]| {
     let writes_before = windows.writes;
     assert_eq!(
         device.clock(index).is_some(),
-        device.read_clock(&mut windows, index).is_some(),
+        device.read_clock(&mut windows, index).is_ok(),
         "clock and read_clock disagree at index {index}"
     );
     assert_eq!(
         device.reset(index).is_some(),
-        device.read_reset(&mut windows, index).is_some(),
+        device.read_reset(&mut windows, index).is_ok(),
         "reset and read_reset disagree at index {index}"
     );
     assert_eq!(windows.writes, writes_before, "a lookup stored a word");
@@ -184,7 +184,12 @@ fuzz_target!(|data: &[u8]| {
         Err(_) => assert_eq!(windows.writes, writes_before, "a refusal stored a word"),
     }
     if !windows.is_held(WindowName::System) || !windows.is_held(WindowName::SystemController) {
-        assert!(matches!(rate, Err(RateRefusal::NoRatedClock)));
+        assert!(matches!(
+            rate,
+            Err(Error::NoRatedClock
+                | Error::SystemWindowNotHeld
+                | Error::SystemControllerWindowNotHeld)
+        ));
         assert_eq!(windows.reads, reads_before, "a rate read a missing window");
     }
 });
