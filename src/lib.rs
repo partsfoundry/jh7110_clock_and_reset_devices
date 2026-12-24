@@ -64,7 +64,7 @@ struct ReadmeExample;
 struct NonExhaustiveExamples;
 
 use jh7110_clock_and_reset::{
-    ALWAYS_ON, AlwaysOn, BringUpError, CLOCK_ENABLE, ClockId, ClockWord, Domain, ENTROPY_BRING_UP,
+    ALWAYS_ON, AlwaysOn, CLOCK_ENABLE, ClockId, ClockWord, Domain, ENTROPY_BRING_UP,
     GMAC0_BRING_UP, Gmac0BringUp, Gmac0Step, InterIntegratedCircuitClockWords,
     MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, RegisterAccess, ResetId,
     SD_IO_BRING_UP, SYSTEM, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
@@ -314,7 +314,7 @@ impl AnyStep {
         self,
         registers: &mut impl Registers,
         maximum_status_reads: u32,
-    ) -> Result<bool, BringUpError> {
+    ) -> Result<bool, jh7110_clock_and_reset::BringUpError> {
         let mut through = Through(registers);
         let taken = match self {
             AnyStep::SystemTopGroup(step) => bring_up(
@@ -504,9 +504,16 @@ impl Counts {
     /// Count one step the dependency's walk took, or refused: a step whose identifier its domain
     /// rejects, or whose parent is too wide, is refused before any store; a clock that did not read
     /// enabled or a reset that did not read released is in the plan and not up.
-    fn count(&mut self, kind: Kind, taken: Result<bool, BringUpError>, up_before: &mut bool) {
+    fn count(
+        &mut self,
+        kind: Kind,
+        taken: Result<bool, jh7110_clock_and_reset::BringUpError>,
+        up_before: &mut bool,
+    ) {
         let refused = matches!(
-            taken.as_ref().map_err(BringUpError::error),
+            taken
+                .as_ref()
+                .map_err(jh7110_clock_and_reset::BringUpError::error),
             Err(jh7110_clock_and_reset::Error::ClockOutsideDomain { .. }
                 | jh7110_clock_and_reset::Error::ResetOutsideDomain { .. }
                 | jh7110_clock_and_reset::Error::ParentTooWide { .. })
@@ -529,6 +536,31 @@ impl Counts {
         }
     }
 }
+
+/// **Why [`Device::bring_up`] did not bring the device up**: the [`Counts`] its walk recorded.
+///
+/// The walk ran to its end, so `counts` is complete: a clock did not read running, a reset did not
+/// read released, or a step was refused.
+///
+/// Name: provisional. Considered `BringUpIncompleteError` and `IncompleteBringUpError`; the
+/// dependency and `jh7110_pci_express` spell the walk's error `BringUpError`. It stays separate
+/// from [`Error`] because the two entry points share no variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct BringUpError {
+    /// What the walk did.
+    ///
+    /// Name: provisional. It holds [`Counts`], the crate's own name for the tallies.
+    pub counts: Counts,
+}
+
+impl core::fmt::Display for BringUpError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str("the device did not come up")
+    }
+}
+
+impl core::error::Error for BringUpError {}
 
 /// **Why a device operation refused**: [`Device::set_rate`], [`Device::read_clock`] or
 /// [`Device::read_reset`].
@@ -761,10 +793,24 @@ impl Device {
     /// **Bring the device up**: every clock step of every part first (each parent choice where the
     /// plan puts it, before its clock's enable), then every reset, each polled at most
     /// `poll_limit.max(1)` times (a `poll_limit` of zero polls once). Each step goes through
-    /// `jh7110_clock_and_reset`'s own walk, one step at a
-    /// time, so a step that fails is counted and the walk goes on to the next. Idempotent. The
-    /// caller has checked [`Device::is_served_by`].
-    pub fn bring_up(&self, registers: &mut impl Registers, poll_limit: u32) -> Counts {
+    /// `jh7110_clock_and_reset`'s own walk, one step at a time; a step that fails is counted and the
+    /// walk goes on to the next. Idempotent. The caller has checked [`Device::is_served_by`].
+    ///
+    /// Returns `Ok(counts)` when the finished walk left every clock in the plan running, every
+    /// reset in the plan released and no step refused; otherwise [`BringUpError`] carrying the
+    /// counts of the whole walk. The walk does not read a selected parent back, so `Ok` does not
+    /// vouch for one.
+    ///
+    /// # Errors
+    ///
+    /// [`BringUpError`] when a clock did not read running, a reset did not read released, or a step
+    /// was refused; the walk still takes every step, so the error carries the [`Counts`] of the
+    /// whole walk.
+    pub fn bring_up(
+        &self,
+        registers: &mut impl Registers,
+        poll_limit: u32,
+    ) -> Result<Counts, BringUpError> {
         let mut counts = Counts::default();
         let mut up_before = true;
         let maximum_status_reads = poll_limit.max(1);
@@ -788,7 +834,14 @@ impl Device {
             }
         }
         counts.already_up = up_before && counts.clocks_in_plan + counts.resets_in_plan > 0;
-        counts
+        if counts.refused == 0
+            && counts.clocks_running == counts.clocks_in_plan
+            && counts.resets_released == counts.resets_in_plan
+        {
+            Ok(counts)
+        } else {
+            Err(BringUpError { counts })
+        }
     }
 
     /// **The `index`th clock's raw word**, read from the window that holds it.

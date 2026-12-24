@@ -26,6 +26,10 @@ A clock and reset server holds the chip's shared windows and acts for one device
 `Device::at` turns a register base into the device. The device's methods touch its own clocks and
 resets alone.
 
+`Device::bring_up` takes every step. It answers `Ok(Counts)` when every clock runs, every reset
+releases and the walk refuses no step. Otherwise it answers `BringUpError`, which carries the
+`Counts`.
+
 ## EXAMPLES
 
 ```rust
@@ -40,6 +44,31 @@ assert!(trng.rated_clock.is_none());
 assert!(Device::at(0x1000_0000).is_none());
 assert!(trng.clock(u8::MAX).is_none());
 assert_eq!(DEVICES.len(), 8);
+```
+
+A bring-up that leaves a clock gated or a reset held is an error, and its counts say how far the
+walk got:
+
+```rust
+use jh7110_clock_and_reset_devices::{Device, Registers, WindowName};
+
+/// Windows that drop every store and read zero, as a gated block does.
+struct Dead;
+
+impl Registers for Dead {
+    fn is_held(&self, _window: WindowName) -> bool {
+        true
+    }
+    fn read(&mut self, _window: WindowName, _offset: u32) -> u32 {
+        0
+    }
+    fn write(&mut self, _window: WindowName, _offset: u32, _value: u32) {}
+}
+
+let trng = Device::at(0x1600_c000).expect("the TRNG is in the table");
+let error = trng.bring_up(&mut Dead, 1000).expect_err("no clock runs");
+assert_eq!(error.counts.clocks_in_plan, 2);
+assert_eq!(error.counts.clocks_running, 0);
 ```
 
 ## What is proven
@@ -67,7 +96,7 @@ rustup target add aarch64-unknown-none-softfloat riscv64imac-unknown-none-elf x8
 cargo build --target x86_64-unknown-none   # also aarch64-unknown-none-softfloat, riscv64imac-unknown-none-elf
 ```
 
-The crate has no feature, so you need none. `cargo test` runs the unit tests and the doctest above,
+The crate has no feature, so you need none. `cargo test` runs the unit tests and the doctests above,
 in well under a second. Run `rustup target add` once, before the first bare-metal build; CI builds
 the crate for those three targets.
 
@@ -128,6 +157,9 @@ crate's, numbered from Linux's binding headers.
 
 `Device::set_rate` reads a PLL2 pre-divider of zero as 1, as `jh7110_clock_and_reset` does, and does
 not refuse it. `Rate::parent_hertz()` then assumes a divider of 1.
+
+`Device::bring_up` writes a clock's parent and does not read it back, so `Ok(Counts)` does not
+say that the parent took.
 
 ## How it differs from the Linux device drivers
 

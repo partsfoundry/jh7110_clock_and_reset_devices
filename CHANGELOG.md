@@ -22,6 +22,9 @@ sentence beside it.
   `u32`, in `read`, in `write` and in `USED_WINDOW_BYTES`. The trait documentation now states a
   contract. Each access is one 32-bit access in call order. The caller holds the windows alone for
   each `Device` call.
+- `Device::bring_up` now returns `Result<Counts, BringUpError>`: `Ok(Counts)` when every clock
+  in the plan runs, every reset releases and the walk refuses no step, and otherwise `BringUpError`
+  carrying the `Counts`. The walk still runs to its end, so the counts are complete.
 
 ## 0.1.0-pre.1 - 2026-12-12
 
