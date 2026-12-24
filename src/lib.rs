@@ -3,9 +3,9 @@
 //!
 //! A [`Device`] is one block of the chip, keyed by the physical address its own registers start at,
 //! with the plan that brings it up in each domain it draws on. [`Device::at`] finds it by that
-//! address, the device tree's `reg` base. Every store and read goes through a [`Windows`] the
-//! caller implements, so this crate dereferences no pointer and a host test drives it against an
-//! array.
+//! address, the device tree's `reg` base. Every store and read goes through [`Registers`], which
+//! the caller implements, so this crate dereferences no pointer and a host test drives it against
+//! an array.
 //!
 //! # BUGS
 //!
@@ -52,18 +52,18 @@ pub enum WindowName {
 /// **The bytes of each window a server touches**, counted from the window's base: every clock word
 /// and every reset word of [`SYSTEM_TOP_GROUP`], [`SYSTEM`] and [`ALWAYS_ON`], and the syscon's
 /// PLL2 words, lie in the window's first 4 KiB page, so a server needs one page of each.
-pub const USED_WINDOW_BYTES: u64 = 0x1000;
+pub const USED_WINDOW_BYTES: u32 = 0x1000;
 
 /// The byte past a domain's last clock or reset word.
 #[allow(
     dead_code,
     reason = "used by the compile-time checks below, which Rust 1.88 does not count as a use"
 )]
-const fn domain_end<D>(domain: &Domain<D>) -> u64 {
-    let clocks = 4 * domain.clock_count() as u64;
-    let reset_words = 4 * domain.reset_count().div_ceil(32) as u64;
-    let assert_end = domain.reset_assert_offset() as u64 + reset_words;
-    let status_end = domain.reset_status_offset() as u64 + reset_words;
+const fn domain_end<D>(domain: &Domain<D>) -> u32 {
+    let clocks = 4 * domain.clock_count();
+    let reset_words = 4 * domain.reset_count().div_ceil(32);
+    let assert_end = domain.reset_assert_offset() + reset_words;
+    let status_end = domain.reset_status_offset() + reset_words;
     let resets = if assert_end > status_end {
         assert_end
     } else {
@@ -81,7 +81,7 @@ const _: () = {
 };
 
 /// The SYS syscon's PLL2 words, as `InterIntegratedCircuitClockWords` names them.
-const PHASE_LOCKED_LOOP_2_WORDS: [u64; 3] = [0x2c, 0x30, 0x34];
+const PHASE_LOCKED_LOOP_2_WORDS: [u32; 3] = [0x2c, 0x30, 0x34];
 const _: () = {
     assert!(PHASE_LOCKED_LOOP_2_WORDS[2] + 4 <= USED_WINDOW_BYTES);
 };
@@ -101,16 +101,26 @@ const PHASE_LOCKED_LOOP_2_DSMPD: u32 = 1 << 16;
 #[doc(alias = "PLLFBDIV_MASK")]
 const PHASE_LOCKED_LOOP_2_FEEDBACK_DIVIDER_MASK: u32 = 0xfff << 17;
 
-/// **The windows a server holds**, one word at a time. A host test implements it over arrays; the
-/// server over its mapped pages.
-pub trait Windows {
+/// **32-bit access to the registers of the windows a server holds**, one word at a time. A host
+/// test implements it over arrays; the server over its mapped pages.
+///
+/// # Contract
+///
+/// - Each [`read`](Self::read) and [`write`](Self::write) is one 32-bit access, made when the call
+///   is made: never merged with another, split, repeated, dropped, or reordered against any other
+///   access. A walk polls a status word until it changes, and it enables clocks before it releases
+///   resets, which may be in another window.
+/// - The caller holds the windows alone for the length of each [`Device`] call. A reset's assert
+///   word carries other devices' lines, and a walk changes it by a read and a write, so another
+///   writer between the two loses its change.
+pub trait Registers {
     /// Whether the server holds `window`. A device drawing on a window it does not hold is a
     /// device it does not serve.
     fn is_held(&self, window: WindowName) -> bool;
     /// The word at byte `offset` of `window`, below [`USED_WINDOW_BYTES`] and 4-aligned.
-    fn read(&mut self, window: WindowName, offset: u64) -> u32;
+    fn read(&mut self, window: WindowName, offset: u32) -> u32;
     /// Store `value` at byte `offset` of `window`. Never called for the syscon.
-    fn write(&mut self, window: WindowName, offset: u64, value: u32);
+    fn write(&mut self, window: WindowName, offset: u32, value: u32);
 }
 
 /// **One share of a device's bring-up**: a plan and the domain it is of, or the first Ethernet
@@ -258,27 +268,27 @@ impl AnyStep {
     /// **Take this one step through `jh7110_clock_and_reset`'s own walk**, in its domain's window.
     fn take(
         self,
-        windows: &mut impl Windows,
+        registers: &mut impl Registers,
         maximum_status_reads: u32,
     ) -> Result<bool, BringUpError> {
-        let mut registers = Through(windows);
+        let mut through = Through(registers);
         let taken = match self {
             AnyStep::SystemTopGroup(step) => bring_up(
                 &SYSTEM_TOP_GROUP,
                 Plan::new(core::slice::from_ref(&step)),
-                &mut registers,
+                &mut through,
                 maximum_status_reads,
             ),
             AnyStep::System(step) => bring_up(
                 &SYSTEM,
                 Plan::new(core::slice::from_ref(&step)),
-                &mut registers,
+                &mut through,
                 maximum_status_reads,
             ),
             AnyStep::AlwaysOn(step) => bring_up(
                 &ALWAYS_ON,
                 Plan::new(core::slice::from_ref(&step)),
-                &mut registers,
+                &mut through,
                 maximum_status_reads,
             ),
         };
@@ -286,35 +296,34 @@ impl AnyStep {
     }
 }
 
-/// **The caller's [`Windows`] as the register access `jh7110_clock_and_reset`'s walk takes**, one
+/// **The caller's [`Registers`] as the register access `jh7110_clock_and_reset`'s walk takes**, one
 /// implementation for each domain, so a step reaches only its own domain's window.
 struct Through<'w, W: ?Sized>(&'w mut W);
 
-impl<W: Windows + ?Sized> RegisterAccess<SystemTopGroup> for Through<'_, W> {
+impl<W: Registers + ?Sized> RegisterAccess<SystemTopGroup> for Through<'_, W> {
     fn read(&mut self, offset: u32) -> u32 {
-        self.0.read(WindowName::SystemTopGroup, u64::from(offset))
+        self.0.read(WindowName::SystemTopGroup, offset)
     }
     fn write(&mut self, offset: u32, value: u32) {
-        self.0
-            .write(WindowName::SystemTopGroup, u64::from(offset), value);
+        self.0.write(WindowName::SystemTopGroup, offset, value);
     }
 }
 
-impl<W: Windows + ?Sized> RegisterAccess<System> for Through<'_, W> {
+impl<W: Registers + ?Sized> RegisterAccess<System> for Through<'_, W> {
     fn read(&mut self, offset: u32) -> u32 {
-        self.0.read(WindowName::System, u64::from(offset))
+        self.0.read(WindowName::System, offset)
     }
     fn write(&mut self, offset: u32, value: u32) {
-        self.0.write(WindowName::System, u64::from(offset), value);
+        self.0.write(WindowName::System, offset, value);
     }
 }
 
-impl<W: Windows + ?Sized> RegisterAccess<AlwaysOn> for Through<'_, W> {
+impl<W: Registers + ?Sized> RegisterAccess<AlwaysOn> for Through<'_, W> {
     fn read(&mut self, offset: u32) -> u32 {
-        self.0.read(WindowName::AlwaysOn, u64::from(offset))
+        self.0.read(WindowName::AlwaysOn, offset)
     }
     fn write(&mut self, offset: u32, value: u32) {
-        self.0.write(WindowName::AlwaysOn, u64::from(offset), value);
+        self.0.write(WindowName::AlwaysOn, offset, value);
     }
 }
 
@@ -620,10 +629,10 @@ impl Device {
             .find(|d| d.base_physical_address == base_physical_address)
     }
 
-    /// Whether `windows` holds every window this device's plan draws on. [`Device::set_rate`] also
-    /// needs the SYS window and the syscon, and checks for them itself.
-    pub fn is_served_by(&self, windows: &impl Windows) -> bool {
-        self.steps().all(|step| windows.is_held(step.window()))
+    /// Whether `registers` holds every window this device's plan draws on. [`Device::set_rate`]
+    /// also needs the SYS window and the syscon, and checks for them itself.
+    pub fn is_served_by(&self, registers: &impl Registers) -> bool {
+        self.steps().all(|step| registers.is_held(step.window()))
     }
 
     /// The `index`th clock the plan enables, counted across the parts in order: its window and its
@@ -683,7 +692,7 @@ impl Device {
     /// `jh7110_clock_and_reset`'s own walk, one step at a
     /// time, so a step that fails is counted and the walk goes on to the next. Idempotent. The
     /// caller has checked [`Device::is_served_by`].
-    pub fn bring_up(&self, windows: &mut impl Windows, poll_limit: u32) -> Counts {
+    pub fn bring_up(&self, registers: &mut impl Registers, poll_limit: u32) -> Counts {
         let mut counts = Counts::default();
         let mut up_before = true;
         let maximum_status_reads = poll_limit.max(1);
@@ -693,7 +702,7 @@ impl Device {
         for step in self.steps() {
             match step.kind() {
                 Kind::EnableClock(_) | Kind::SelectParent => {
-                    let taken = step.take(windows, maximum_status_reads);
+                    let taken = step.take(registers, maximum_status_reads);
                     counts.count(step.kind(), taken, &mut up_before);
                 }
                 Kind::DeassertReset(_) => {}
@@ -702,7 +711,7 @@ impl Device {
         }
         for step in self.steps() {
             if let Kind::DeassertReset(_) = step.kind() {
-                let taken = step.take(windows, maximum_status_reads);
+                let taken = step.take(registers, maximum_status_reads);
                 counts.count(step.kind(), taken, &mut up_before);
             }
         }
@@ -719,7 +728,7 @@ impl Device {
     /// [`Error::IndexOutOfRange`] when `index` is at or past the device's own clocks, and
     /// [`Error::ClockOutsideDomain`] when the clock identifier its plan names is past its domain's
     /// clocks; neither reads the window.
-    pub fn read_clock(&self, windows: &mut impl Windows, index: u8) -> Result<u32, Error> {
+    pub fn read_clock(&self, registers: &mut impl Registers, index: u8) -> Result<u32, Error> {
         let step = self
             .nth_step(index, |kind| matches!(kind, Kind::EnableClock(_)))
             .ok_or(Error::IndexOutOfRange { index })?;
@@ -730,7 +739,7 @@ impl Device {
         let offset = step
             .clock_offset()
             .ok_or(Error::ClockOutsideDomain { clock })?;
-        Ok(windows.read(step.window(), u64::from(offset)))
+        Ok(registers.read(step.window(), offset))
     }
 
     /// **Whether the `index`th reset is released**, read from its own status bit alone. The other
@@ -744,7 +753,7 @@ impl Device {
     /// [`Error::IndexOutOfRange`] when `index` is at or past the device's own resets, and
     /// [`Error::ResetOutsideDomain`] when the reset identifier its plan names is past its domain's
     /// resets; neither reads the window.
-    pub fn read_reset(&self, windows: &mut impl Windows, index: u8) -> Result<bool, Error> {
+    pub fn read_reset(&self, registers: &mut impl Registers, index: u8) -> Result<bool, Error> {
         let step = self
             .nth_step(index, |kind| matches!(kind, Kind::DeassertReset(_)))
             .ok_or(Error::IndexOutOfRange { index })?;
@@ -756,7 +765,7 @@ impl Device {
             .reset_status()
             .ok_or(Error::ResetOutsideDomain { reset })?;
         Ok(is_deasserted(
-            windows.read(step.window(), u64::from(status_offset)),
+            registers.read(step.window(), status_offset),
             mask,
         ))
     }
@@ -774,25 +783,23 @@ impl Device {
     /// [`Error::NoRateAtOrBelow`], checked in that order. The two PLL2 refusals arise only when
     /// `bus_root` selects PLL2. A PLL2 pre-divider of zero is not refused: it is read as 1. No
     /// refusal stores anything.
-    pub fn set_rate(&self, windows: &mut impl Windows, most_hertz: u64) -> Result<Rate, Error> {
+    pub fn set_rate(&self, registers: &mut impl Registers, most_hertz: u64) -> Result<Rate, Error> {
         let clock = self.rated_clock.ok_or(Error::NoRatedClock)?;
-        if !windows.is_held(WindowName::System) {
+        if !registers.is_held(WindowName::System) {
             return Err(Error::SystemWindowNotHeld);
         }
-        if !windows.is_held(WindowName::SystemController) {
+        if !registers.is_held(WindowName::SystemController) {
             return Err(Error::SystemControllerWindowNotHeld);
         }
-        let offset = u64::from(
-            SYSTEM
-                .clock_offset(clock)
-                .ok_or(Error::ClockOutsideDomain {
-                    clock: clock.index(),
-                })?,
-        );
+        let offset = SYSTEM
+            .clock_offset(clock)
+            .ok_or(Error::ClockOutsideDomain {
+                clock: clock.index(),
+            })?;
         let mut system = |clock| {
             SYSTEM
                 .clock_offset(clock)
-                .map(|offset| windows.read(WindowName::System, u64::from(offset)))
+                .map(|offset| registers.read(WindowName::System, offset))
                 .ok_or(Error::ClockOutsideDomain {
                     clock: clock.index(),
                 })
@@ -807,7 +814,7 @@ impl Device {
             phase_locked_loop_0,
             phase_locked_loop_1,
             phase_locked_loop_2,
-        ] = PHASE_LOCKED_LOOP_2_WORDS.map(|o| windows.read(WindowName::SystemController, o));
+        ] = PHASE_LOCKED_LOOP_2_WORDS.map(|o| registers.read(WindowName::SystemController, o));
         // With either fault the dependency answers its default rate, a guess that a faster PLL2 breaks.
         if bus_root & BUS_ROOT_SELECTS_PHASE_LOCKED_LOOP_2 != 0 {
             let word = phase_locked_loop_0;
@@ -833,16 +840,16 @@ impl Device {
         if parent_hertz / u64::from(MAXIMUM_SD_CARD_DIVIDER) > most_hertz {
             return Err(Error::NoRateAtOrBelow);
         }
-        let before = windows.read(WindowName::System, offset);
+        let before = registers.read(WindowName::System, offset);
         // The divider is at most `MAXIMUM_SD_CARD_DIVIDER`, well inside the 24-bit field, so the
         // refusal is never taken; it maps to the nearest refusal rather than a panic.
         let gated = ClockWord::from_bits(before & !CLOCK_ENABLE)
             .with_divider(sd_card_divider_for(parent_hertz, most_hertz))
             .map_err(|_| Error::NoRateAtOrBelow)?
             .to_bits();
-        windows.write(WindowName::System, offset, gated);
-        windows.write(WindowName::System, offset, gated | (before & CLOCK_ENABLE));
-        let after = windows.read(WindowName::System, offset);
+        registers.write(WindowName::System, offset, gated);
+        registers.write(WindowName::System, offset, gated | (before & CLOCK_ENABLE));
+        let after = registers.read(WindowName::System, offset);
         Ok(Rate {
             before,
             after,

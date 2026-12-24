@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use jh7110_clock_and_reset_devices::{
-    DEVICES, Device, Error, USED_WINDOW_BYTES, WindowName, Windows,
+    DEVICES, Device, Error, Registers, USED_WINDOW_BYTES, WindowName,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -50,9 +50,9 @@ fn slot(window: WindowName) -> usize {
     }
 }
 
-fn initial_word(seed: u32, index: usize, offset: u64) -> u32 {
+fn initial_word(seed: u32, index: usize, offset: u32) -> u32 {
     let mut word =
-        seed ^ (index as u32).wrapping_mul(0x9e37_79b9) ^ (offset as u32).wrapping_mul(0x85eb_ca6b);
+        seed ^ (index as u32).wrapping_mul(0x9e37_79b9) ^ offset.wrapping_mul(0x85eb_ca6b);
     word ^= word >> 16;
     word = word.wrapping_mul(0x7feb_352d);
     word ^= word >> 15;
@@ -69,7 +69,7 @@ fn seed_of(bytes: &[u8]) -> u32 {
 /// One page per window: a word read before any store is derived from the input seed, and a store
 /// stays. `held` names the windows the server holds; reads and writes record their counts.
 struct FakeWindows {
-    words: [HashMap<u64, u32>; 4],
+    words: [HashMap<u32, u32>; 4],
     seed: u32,
     held: [bool; 4],
     reads: u32,
@@ -88,12 +88,12 @@ impl FakeWindows {
     }
 }
 
-impl Windows for FakeWindows {
+impl Registers for FakeWindows {
     fn is_held(&self, window: WindowName) -> bool {
         self.held[slot(window)]
     }
 
-    fn read(&mut self, window: WindowName, offset: u64) -> u32 {
+    fn read(&mut self, window: WindowName, offset: u32) -> u32 {
         assert!(
             offset < USED_WINDOW_BYTES && offset.is_multiple_of(4),
             "read outside the used words: {offset:#x}"
@@ -106,7 +106,7 @@ impl Windows for FakeWindows {
             .or_insert_with(|| initial_word(seed, index, offset))
     }
 
-    fn write(&mut self, window: WindowName, offset: u64, value: u32) {
+    fn write(&mut self, window: WindowName, offset: u32, value: u32) {
         assert!(
             offset < USED_WINDOW_BYTES && offset.is_multiple_of(4),
             "write outside the used words: {offset:#x}"
