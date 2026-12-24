@@ -148,7 +148,7 @@ impl Registers for CheckedWindows {
 #[kani::unwind(17)]
 fn a_walk_stores_only_to_the_devices_own_words() {
     // Each device in turn, so the model checker sees one table entry at a time.
-    for device in &DEVICES {
+    for device in DEVICES {
         let mut windows = CheckedWindows {
             own: OwnWords::of(device),
             last_read: None,
@@ -671,8 +671,8 @@ fn a_rate_is_at_or_below_the_request_or_refused_with_no_store() {
     let mut windows = RememberingWindows::new();
     match device.set_rate(&mut windows, most_hertz) {
         Ok(rate) => {
-            assert!(rate.hertz <= most_hertz);
-            assert_eq!(rate.after & CLOCK_ENABLE, rate.before & CLOCK_ENABLE);
+            assert!(rate.hertz() <= most_hertz);
+            assert_eq!(rate.after() & CLOCK_ENABLE, rate.before() & CLOCK_ENABLE);
             assert_eq!(windows.stores, 2);
             // The clock is gated while the divider moves.
             assert!(

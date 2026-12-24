@@ -163,7 +163,7 @@ fn every_badge_names_one_device_and_zero_names_none() {
 
 #[test]
 fn every_plan_names_only_identifiers_its_domain_has() {
-    for d in &DEVICES {
+    for d in DEVICES {
         let counts = d.bring_up(&mut Fake::new(), 1);
         assert_eq!(counts.refused, 0, "{d:?}");
     }
@@ -255,7 +255,7 @@ fn the_gmac1_ethernet_port_comes_up_in_the_system_window_alone() {
 
 #[test]
 fn no_reset_is_released_before_every_clock_is_enabled() {
-    for d in &DEVICES {
+    for d in DEVICES {
         let mut f = Fake::new();
         d.bring_up(&mut f, 1);
         let writes = f.writes();
@@ -322,7 +322,7 @@ fn a_repeated_bring_up_says_already_up_and_changes_nothing() {
 
 #[test]
 fn one_device_never_touches_another_devices_bits() {
-    for d in &DEVICES {
+    for d in DEVICES {
         let mut f = Fake::new();
         d.bring_up(&mut f, 1);
         let mine: Vec<(WindowName, u32)> = (0..).map_while(|i| d.clock(i)).collect();
@@ -444,10 +444,11 @@ fn a_rate_is_the_fastest_at_or_below_the_ask_and_keeps_the_enable_bit() {
     let mut f = radon_like();
     let card = Device::at(0x1602_0000).unwrap();
     let rate = card.set_rate(&mut f, 50_000_000).unwrap();
-    assert_eq!(rate.parent_hertz, 594_000_000);
-    assert_eq!(ClockWord::from_bits(rate.after).divider(), 12);
-    assert_eq!(rate.hertz, 49_500_000);
-    assert!(ClockWord::from_bits(rate.after).is_enabled());
+    assert_eq!(rate.before(), CLOCK_ENABLE | 2);
+    assert_eq!(rate.parent_hertz(), 594_000_000);
+    assert_eq!(ClockWord::from_bits(rate.after()).divider(), 12);
+    assert_eq!(rate.hertz(), 49_500_000);
+    assert!(ClockWord::from_bits(rate.after()).is_enabled());
     // Gated while the divider moved.
     let stores: Vec<u32> = f.writes().into_iter().map(|(_, _, v)| v).collect();
     assert_eq!(stores.len(), 2);
@@ -713,8 +714,8 @@ fn a_rate_exactly_the_slowest_divider_reaches_is_served() {
     let card = Device::at(0x1602_0000).unwrap();
     // 594 megahertz over 15.
     let rate = card.set_rate(&mut f, 39_600_000).unwrap();
-    assert_eq!(rate.hertz, 39_600_000);
-    assert_eq!(ClockWord::from_bits(rate.after).divider(), 15);
+    assert_eq!(rate.hertz(), 39_600_000);
+    assert_eq!(ClockWord::from_bits(rate.after()).divider(), 15);
 }
 
 /// [`radon_like`] with `word` as the syscon's word at `0x2c`.
@@ -768,8 +769,8 @@ fn a_rate_from_the_oscillator_ignores_the_phase_locked_loop_2_words() {
         let mut f = radon_like_with_phase_locked_loop_2(word);
         f.words[slot(WindowName::System)][SYSTEM_CLOCK_BUS_ROOT.index() as usize] = 0;
         let rate = card.set_rate(&mut f, 50_000_000).unwrap();
-        assert_eq!(rate.parent_hertz, 12_000_000);
-        assert_eq!(rate.hertz, 12_000_000);
+        assert_eq!(rate.parent_hertz(), 12_000_000);
+        assert_eq!(rate.hertz(), 12_000_000);
         assert_eq!(f.writes().len(), 2);
     }
 }
@@ -779,5 +780,5 @@ fn a_rate_is_served_from_phase_locked_loop_2_in_fractional_mode() {
     let card = Device::at(0x1602_0000).unwrap();
     let mut f = radon_like_with_phase_locked_loop_2(99 << 17);
     let rate = card.set_rate(&mut f, 50_000_000).unwrap();
-    assert_eq!(rate.parent_hertz, 594_000_000);
+    assert_eq!(rate.parent_hertz(), 594_000_000);
 }

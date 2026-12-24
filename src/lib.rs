@@ -22,6 +22,47 @@
 #[doc = include_str!("../README.md")]
 struct ReadmeExample;
 
+/// Each example fails to compile outside the crate, because its type is `#[non_exhaustive]`.
+///
+/// ```compile_fail,E0004
+/// fn all(window: jh7110_clock_and_reset_devices::WindowName) {
+///     use jh7110_clock_and_reset_devices::WindowName::*;
+///     match window {
+///         SystemTopGroup | System | AlwaysOn | SystemController => {}
+///     }
+/// }
+/// ```
+///
+/// ```compile_fail,E0004
+/// fn all(part: jh7110_clock_and_reset_devices::Part) {
+///     use jh7110_clock_and_reset_devices::Part::*;
+///     match part {
+///         SystemTopGroup(_) | System(_) | AlwaysOn(_) | FirstEthernetPort(_) => {}
+///     }
+/// }
+/// ```
+///
+/// ```compile_fail,E0639
+/// let _ = jh7110_clock_and_reset_devices::Device {
+///     base_physical_address: 0,
+///     parts: &[],
+///     rated_clock: None,
+/// };
+/// ```
+///
+/// ```compile_fail,E0639
+/// let _ = jh7110_clock_and_reset_devices::Counts {
+///     clocks_in_plan: 0,
+///     clocks_running: 0,
+///     resets_in_plan: 0,
+///     resets_released: 0,
+///     already_up: false,
+///     refused: 0,
+/// };
+/// ```
+#[cfg(doctest)]
+struct NonExhaustiveExamples;
+
 use jh7110_clock_and_reset::{
     ALWAYS_ON, AlwaysOn, BringUpError, CLOCK_ENABLE, ClockId, ClockWord, Domain, ENTROPY_BRING_UP,
     GMAC0_BRING_UP, Gmac0BringUp, Gmac0Step, InterIntegratedCircuitClockWords,
@@ -38,6 +79,7 @@ use jh7110_clock_and_reset::{
 /// **Which window a word lives in**: one of the three clock and reset domains a device draws on,
 /// or the SYS syscon, whose PLL words a rate needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WindowName {
     /// The STG domain, [`SYSTEM_TOP_GROUP`].
     SystemTopGroup,
@@ -115,11 +157,12 @@ const PHASE_LOCKED_LOOP_2_FEEDBACK_DIVIDER_MASK: u32 = 0xfff << 17;
 ///   writer between the two loses its change.
 pub trait Registers {
     /// Whether the server holds `window`. A device drawing on a window it does not hold is a
-    /// device it does not serve.
+    /// device it does not serve. [`WindowName`] is `#[non_exhaustive]`, so an implementation that
+    /// matches it needs a wildcard arm, which answers `false` for a window it does not hold.
     fn is_held(&self, window: WindowName) -> bool;
     /// The word at byte `offset` of `window`, below [`USED_WINDOW_BYTES`] and 4-aligned.
     fn read(&mut self, window: WindowName, offset: u32) -> u32;
-    /// Store `value` at byte `offset` of `window`. Never called for the syscon.
+    /// Store `value` at byte `offset` of `window`, below [`USED_WINDOW_BYTES`] and 4-aligned. Never called for the syscon.
     fn write(&mut self, window: WindowName, offset: u32, value: u32);
 }
 
@@ -127,6 +170,7 @@ pub trait Registers {
 /// port's steps, which cross two domains. The domain is part of each plan's type, so a plan cannot
 /// be put in another domain's variant; which window a variant means is this type's own table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Part {
     /// Steps run against the STG window, in the order the silicon needs.
     SystemTopGroup(Plan<'static, SystemTopGroup>),
@@ -330,6 +374,7 @@ impl<W: Registers + ?Sized> RegisterAccess<AlwaysOn> for Through<'_, W> {
 /// **A block of the chip that a server brings up**, keyed by the physical address its registers
 /// start at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Device {
     /// The device tree's `reg` base for the block.
     pub base_physical_address: u64,
@@ -389,7 +434,7 @@ pub const AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP: Plan<'static, SystemTopGroup> = P
 /// **Every device a server serves.** The TRNG and both GMAC ports, both SD/MMC controllers, I2C5
 /// (the bus to the PMIC), the pulse-width-modulation audio converter and the DMA engine that feeds
 /// it. The bases are the published trees' `reg`, which both agree on.
-pub const DEVICES: [Device; 8] = [
+pub const DEVICES: &[Device] = &[
     Device {
         base_physical_address: 0x1600_c000,
         parts: &[Part::SystemTopGroup(ENTROPY_BRING_UP)],
@@ -437,6 +482,7 @@ pub const DEVICES: [Device; 8] = [
 
 /// **What a device's bring-up did**, counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Counts {
     /// `EnableClock` steps in the plan.
     pub clocks_in_plan: u8,
@@ -609,14 +655,40 @@ impl core::error::Error for Error {}
 /// What [`Device::set_rate`] did: the clock's word before and after, and the rates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rate {
+    // The clock's word before the store.
+    before: u32,
+    // The word read back after it.
+    after: u32,
+    // The parent's rate, from the silicon's own words.
+    parent_hertz: u64,
+    // The rate the clock now runs at.
+    hertz: u64,
+}
+
+impl Rate {
     /// The clock's word before the store.
-    pub before: u32,
+    #[must_use]
+    pub const fn before(&self) -> u32 {
+        self.before
+    }
+
     /// The word read back after it.
-    pub after: u32,
+    #[must_use]
+    pub const fn after(&self) -> u32 {
+        self.after
+    }
+
     /// The parent's rate, from the silicon's own words.
-    pub parent_hertz: u64,
+    #[must_use]
+    pub const fn parent_hertz(&self) -> u64 {
+        self.parent_hertz
+    }
+
     /// The rate the clock now runs at.
-    pub hertz: u64,
+    #[must_use]
+    pub const fn hertz(&self) -> u64 {
+        self.hertz
+    }
 }
 
 impl Device {

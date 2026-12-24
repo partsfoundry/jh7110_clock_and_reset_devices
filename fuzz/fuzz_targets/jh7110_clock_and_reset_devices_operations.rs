@@ -47,6 +47,9 @@ fn slot(window: WindowName) -> usize {
         WindowName::System => 1,
         WindowName::AlwaysOn => 2,
         WindowName::SystemController => 3,
+        // `WindowName` is non-exhaustive; this target holds a page for each window the crate
+        // names today, so an unknown window fails here until the target grows a page for it.
+        _ => panic!("unknown window"),
     }
 }
 
@@ -174,7 +177,7 @@ fuzz_target!(|data: &[u8]| {
     let rate = device.set_rate(&mut windows, most_hertz);
     match &rate {
         Ok(rate) => {
-            assert!(rate.hertz <= most_hertz, "a rate exceeded the request");
+            assert!(rate.hertz() <= most_hertz, "a rate exceeded the request");
             assert_eq!(
                 windows.writes,
                 writes_before + 2,
